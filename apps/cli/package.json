@@ -45,16 +45,16 @@
   },
   "dependencies": {
     "@clack/prompts": "1.9.0",
-    "@modelcontextprotocol/server": "2.4.0",
-    "@noble/ciphers": "^2.4.0",
-    "@noble/curves": "^2.4.0",
-    "@noble/hashes": "^2.4.0",
+    "@modelcontextprotocol/server": "2.5.0",
+    "@noble/ciphers": "^2.5.0",
+    "@noble/curves": "^2.5.0",
+    "@noble/hashes": "^2.5.0",
     "cross-spawn": "7.1.2",
     "jsonc-parser": "3.3.1",
     "picocolors": "^1.1.1",
     "smol-toml": "^1.9.1",
     "toqr": "0.1.1",
-    "ws": "^8.23.0",
+    "ws": "^8.23.3",
     "zod": "^4.6.7"
   },
   "devDependencies": {
@@ -62,7 +62,7 @@
     "@types/cross-spawn": "6.0.6",
     "@types/node": "^22.13.11",
     "@types/ws": "^8.18.2",
-    "tsdown": "0.23.7",
+    "tsdown": "0.23.10",
     "typescript": "~5.9.3"
   }
 }
