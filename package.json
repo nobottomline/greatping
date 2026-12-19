@@ -35,11 +35,11 @@
     "plugins:test:antigravity": "pnpm -F greatping build && node scripts/verify-antigravity.mjs"
   },
   "devDependencies": {
-    "@biomejs/biome": "^2.6.8",
-    "oxlint": "1.94.0",
-    "oxlint-tsgolint": "7.0.2007",
+    "@biomejs/biome": "^2.6.11",
+    "oxlint": "1.98.0",
+    "oxlint-tsgolint": "7.0.2009",
     "typescript": "~5.9.3",
-    "knip": "6.45.1"
+    "knip": "6.56.2"
   },
   "packageManager": "pnpm@10.33.0"
 }
