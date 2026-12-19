@@ -581,11 +581,16 @@ test('Windows repairs broad legacy credential ACLs and refuses inaccessible ACL 
   // project does not read pairing; startup and every credential read must too.
   const log = join(h.root, 'forbidden-network.jsonl');
   const before = readFileSync(file);
+  const missingAclTools = join(h.root, 'missing-acl-tools.mjs');
+  // Keep the real system root for Node startup, then hide PowerShell from the CLI.
+  writeFileSync(
+    missingAclTools,
+    `process.env.SystemRoot = ${JSON.stringify(join(h.root, 'missing Windows'))};\n`,
+  );
   const denied = h.run(['notify', 'fixture', '--json'], {
     env: {
       ...h.env,
-      SystemRoot: join(h.root, 'missing Windows'),
-      NODE_OPTIONS: `--import=${pathToFileURL(fixture('operations-fetch')).href}`,
+      NODE_OPTIONS: `--import=${pathToFileURL(missingAclTools).href} --import=${pathToFileURL(fixture('operations-fetch')).href}`,
       GREATPING_TEST_LOG: log,
     },
   });
