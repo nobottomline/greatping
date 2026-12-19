@@ -20,11 +20,11 @@ install_node() {
   export PATH="$directory/bin:$PATH"
 }
 
-install_node 24
+install_node "$target_node"
+node --version
 npm install --prefix "$qa_root/tools" --ignore-scripts --no-audit --no-fund pnpm@10.33.0
 export PATH="$qa_root/tools/node_modules/.bin:$PATH"
 pnpm install --frozen-lockfile --ignore-scripts --filter greatping...
-if [[ "$target_node" != 24 ]]; then install_node "$target_node"; fi
 export GREATPING_TEST_REQUIRE_WSL=1
 export GREATPING_TEST_WSL_VERSION=${3:?Pass the expected WSL version}
 export GREATPING_TEST_PAIRING_FIXTURE="$candidate/fixtures/pairing-fetch.mjs"

@@ -52,6 +52,9 @@ environment as your agent. In PowerShell, `npm.cmd install -g greatping` and
 launchers; changing the policy is unnecessary. In WSL, install Linux Node and
 GreatPing inside the distribution and keep configuration in its Linux home,
 not on `/mnt/c`. Windows and WSL have separate installations and pairings.
+Use Node 22.20 or newer in the 22.x line on WSL 1. The official Linux Node 24
+binary [fails to start on WSL 1](https://github.com/nodejs/node/issues/63735).
+For Node 24, use WSL 2.
 
 Windows private state uses an explicit current-user ACL before credential
 access, including migration of existing `config.json` and `alerts.json` files.
@@ -62,8 +65,9 @@ start the child directly, so cmd metacharacters in paths cannot become commands.
 line breaks are rejected rather than interpreted by a shell. Native executables
 remain direct children; POSIX argument and process-group behavior is unchanged.
 
-The archive CI includes Windows PowerShell 5.1/7 and Ubuntu 24.04 on WSL1/WSL2,
-on Node 22.20 and 24. It uses a simulated phone and agent lifecycle fixtures.
+The archive CI covers Windows PowerShell 5.1/7 and Ubuntu 24.04 on WSL 2 with
+Node 22.20 and 24, and Ubuntu 24.04 on WSL 1 with Node 22.20. It uses a
+simulated phone and agent lifecycle fixtures.
 Successful jobs do not establish real agent trust/activation, native Windows
 console Ctrl+C behavior, or physical phone delivery. Inspect the exact candidate's
 CI results before claiming those platform checks passed.

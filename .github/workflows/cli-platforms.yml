@@ -47,6 +47,11 @@ jobs:
       matrix:
         wsl: [1, 2]
         node: ['22.20.0', '24']
+        exclude:
+          # The official Linux Node 24 binary cannot start on WSL 1.
+          # https://github.com/nodejs/node/issues/63735
+          - wsl: 1
+            node: '24'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
