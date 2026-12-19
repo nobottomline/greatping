@@ -467,12 +467,17 @@ test('looking at an agent’s hooks reads the installation journal once, not onc
   const prior = {
     CODEX_HOME: process.env.CODEX_HOME,
     CLAUDE_CONFIG_DIR: process.env.CLAUDE_CONFIG_DIR,
+    GEMINI_CLI_HOME: process.env.GEMINI_CLI_HOME,
   };
   process.env.CODEX_HOME = join(root, '.codex');
   process.env.CLAUDE_CONFIG_DIR = join(root, '.claude');
+  process.env.GEMINI_CLI_HOME = root;
+  const command = join(root, 'node');
   const script = join(root, 'cli.js');
+  // Inspection checks the file and its path without running the launcher.
+  writeFileSync(command, '', { mode: 0o755 });
   writeFileSync(script, '');
-  const launcher = { command: process.execPath, args: [script] };
+  const launcher = { command, args: [script] };
   const read = fs.readFileSync;
   t.after(() => {
     fs.readFileSync = read;
