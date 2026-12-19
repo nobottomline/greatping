@@ -1,0 +1,18 @@
+{
+  "listener": "session/event",
+  "session": {
+    "$live": "Session",
+    "id": "session-00000000-0000-4000-9000-000000000012"
+  },
+  "event": {
+    "type": "approval/asked",
+    "seq": 16,
+    "time": 1767225600085,
+    "data": {
+      "id": "00000000-0000-4000-8000-000000000019",
+      "toolName": "bash",
+      "callId": "call_fixture20",
+      "reason": "<text>"
+    }
+  }
+}

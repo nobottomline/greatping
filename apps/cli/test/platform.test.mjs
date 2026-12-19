@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import {
+  chmodSync,
   copyFileSync,
   cpSync,
   existsSync,
@@ -9,6 +10,7 @@ import {
   readFileSync,
   rmSync,
   statSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -16,6 +18,7 @@ import { delimiter, dirname, join, resolve } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
+  isLegacyWindowsShellCommand,
   parseWindowsShellCommand,
   windowsShellCommand,
 } from '../../../plugins/shared/windows-command.mjs';
@@ -47,7 +50,9 @@ function home(t) {
   const config = join(root, 'config');
   const runtime = join(root, 'runtime');
   mkdirSync(runtime);
-  copyFileSync(process.execPath, join(runtime, windows ? 'node.exe' : 'node'));
+  // Keep Node on an otherwise isolated PATH without moving a dynamically linked binary.
+  if (windows) copyFileSync(process.execPath, join(runtime, 'node.exe'));
+  else symlinkSync(process.execPath, join(runtime, 'node'));
   const env = {
     ...process.env,
     HOME: root,
@@ -97,7 +102,13 @@ function powershell(script, env) {
       '-EncodedCommand',
       Buffer.from(script, 'utf16le').toString('base64'),
     ],
-    { env, encoding: 'utf8', timeout: 20000 },
+    {
+      env: Object.fromEntries(
+        Object.entries(env ?? process.env).filter(([key]) => key.toUpperCase() !== 'PSMODULEPATH'),
+      ),
+      encoding: 'utf8',
+      timeout: 20000,
+    },
   );
 }
 function privateAcl(path, env) {
@@ -142,6 +153,43 @@ test('Windows hook transport preserves special characters and rejects forged own
   assert.throws(() => windowsShellCommand(['node', '\0']), /Invalid/);
 });
 
+test('Windows hook commands start PowerShell by its full system path', (t) => {
+  const previous = process.env.SystemRoot;
+  t.after(() => {
+    if (previous === undefined) delete process.env.SystemRoot;
+    else process.env.SystemRoot = previous;
+  });
+  const parts = [String.raw`C:\node\node.exe`, String.raw`C:\greatping\index.js`, 'hook', 'codex'];
+  process.env.SystemRoot = String.raw`D:\Win`;
+  const command = windowsShellCommand(parts);
+  assert.ok(
+    command.startsWith(String.raw`D:\Win\System32\WindowsPowerShell\v1.0\powershell.exe -NoLogo `),
+    command,
+  );
+  assert.deepEqual(parseWindowsShellCommand(command), parts);
+  assert.equal(isLegacyWindowsShellCommand(command), false);
+  // A system root with a space is quoted; one that cmd.exe could expand is ignored.
+  process.env.SystemRoot = String.raw`C:\Program Files (x86)\Win`;
+  const quoted = windowsShellCommand(parts);
+  assert.ok(quoted.startsWith('"C:\\Program Files (x86)\\Win\\System32\\'), quoted);
+  assert.deepEqual(parseWindowsShellCommand(quoted), parts);
+  for (const root of ['%TEMP%', String.raw`C:\a&b`, 'relative', String.raw`C:\a"b`, '']) {
+    process.env.SystemRoot = root;
+    assert.ok(windowsShellCommand(parts).startsWith('C:\\Windows\\System32\\'), root);
+  }
+  // Hooks written by older releases still parse, so they can be found,
+  // reported as outdated and rewritten.
+  const legacy = `powershell.exe${command.slice(command.indexOf(' -NoLogo '))}`;
+  assert.deepEqual(parseWindowsShellCommand(legacy), parts);
+  assert.equal(isLegacyWindowsShellCommand(legacy), true);
+  assert.equal(parseWindowsShellCommand(`.\\${legacy}`), null);
+  // A tampered or unrelated legacy powershell.exe -EncodedCommand must not be
+  // misclassified as an owned legacy GreatPing hook.
+  const forgedLegacy = `powershell.exe -NoLogo -NoProfile -NonInteractive -EncodedCommand ${Buffer.from('Write-Output unrelated', 'utf16le').toString('base64')}`;
+  assert.deepEqual(parseWindowsShellCommand(forgedLegacy), []);
+  assert.equal(isLegacyWindowsShellCommand(forgedLegacy), false);
+});
+
 test('Windows hook command executes literal argv, stdin and exit code through cmd.exe', {
   skip: !windows,
 }, (t) => {
@@ -167,8 +215,13 @@ test('Windows hook command executes literal argv, stdin and exit code through cm
     'trailing\\',
     'a\nb',
   ];
+  // A powershell.exe in the hook's working directory must not be picked up.
+  const project = join(h.root, 'project');
+  mkdirSync(project);
+  copyFileSync(process.execPath, join(project, 'powershell.exe'));
   const result = spawnSync(windowsShellCommand([node, script, ...args]), {
     shell: true,
+    cwd: project,
     env: h.env,
     input: 'hook stdin\n',
     encoding: 'utf8',
@@ -242,6 +295,49 @@ test('Windows run resolves npm-style CMD shims and preserves literal arguments',
   const refused = h.run(['run', '--on-fail', '--', disguised, 'line\nbreak']);
   assert.notEqual(refused.status, 0, 'An EXE must never fall back to a shebang interpreter');
   assert.equal(refused.stdout, '');
+});
+
+test("Windows setup registers and removes Codex MCP through npm's codex.cmd shim", {
+  skip: !windows,
+}, (t) => {
+  const h = home(t);
+  const bin = join(h.root, 'npm & bin');
+  const pkg = join(bin, 'node_modules', '@openai', 'codex');
+  mkdirSync(join(pkg, 'bin'), { recursive: true });
+  writeFileSync(
+    join(pkg, 'package.json'),
+    JSON.stringify({ name: '@openai/codex', bin: { codex: 'bin/codex.js' } }),
+  );
+  // A stand-in for Codex's own `mcp add` / `mcp remove`.
+  writeFileSync(
+    join(pkg, 'bin', 'codex.js'),
+    `const fs = require('node:fs'), path = require('node:path');
+const args = process.argv.slice(2);
+const config = path.join(process.env.CODEX_HOME, 'config.toml');
+fs.appendFileSync(path.join(process.env.CODEX_HOME, 'calls.jsonl'), JSON.stringify(args) + '\\n');
+if (args[0] === 'mcp' && args[1] === 'add') {
+  const [command, ...rest] = args.slice(args.indexOf('--') + 1);
+  fs.writeFileSync(config, '[mcp_servers.greatping]\\ncommand = ' + JSON.stringify(command) + '\\nargs = ' + JSON.stringify(rest) + '\\n');
+} else if (args[0] === 'mcp' && args[1] === 'remove') fs.writeFileSync(config, '');
+`,
+  );
+  writeFileSync(join(bin, 'codex.cmd'), '@echo off\r\nexit /b 9\r\n');
+  mkdirSync(join(h.root, '.codex'));
+  const env = { ...h.env, PATH: `${bin}${delimiter}${h.env.PATH}` };
+  success(h.run(['setup', 'codex', '--yes'], { env }));
+  success(h.run(['setup', 'codex', '--remove', '--yes'], { env }));
+  const calls = readFileSync(join(h.root, '.codex', 'calls.jsonl'), 'utf8')
+    .trim()
+    .split('\n')
+    .map((line) => JSON.parse(line));
+  assert.deepEqual(
+    calls.map((args) => args.slice(0, 3)),
+    [
+      ['mcp', 'add', 'greatping'],
+      ['mcp', 'remove', 'greatping'],
+    ],
+  );
+  assert.equal(calls[0].at(-1), 'mcp');
 });
 
 test('Windows PowerShell 5.1 and PowerShell 7 can invoke the installed npm launcher', {
@@ -333,6 +429,7 @@ test('installed Claude and Codex hooks execute with JSON stdin and remain remova
   success(dryRun);
   assert.ok(JSON.parse(dryRun.stdout));
   assert.equal(existsSync(join(h.directory, 'config.json')), false);
+  mkdirSync(join(h.env.XDG_CONFIG_HOME, 'opencode'), { recursive: true });
   success(h.run(['setup', 'opencode', '--yes']));
   const inventory = h.run(['status', '--json']);
   assert.equal(inventory.status, 1);
@@ -394,6 +491,7 @@ test('generated Codex plugin hooks resolve special-character cache paths outside
   const plugin = join(h.root, "plugin & %TEMP% ! it's");
   cpSync(fileURLToPath(new URL('../../../plugins/codex/greatping', import.meta.url)), plugin, {
     recursive: true,
+    filter: () => true,
   });
   success(
     spawnSync(
@@ -426,9 +524,22 @@ test('generated Codex plugin hooks resolve special-character cache paths outside
   const command = JSON.parse(readFileSync(join(plugin, 'hooks/hooks.json'))).hooks.Stop[0].hooks[0]
     .command;
   const log = join(h.root, 'plugin-requests.jsonl');
+  // The session's project is the hook's working directory and may plant its
+  // own `node`; cmd.exe would otherwise run it before searching PATH.
+  const project = join(h.root, 'hostile project');
+  const hijacked = join(project, 'hijacked.txt');
+  mkdirSync(project);
+  for (const name of ['node.cmd', 'node.bat'])
+    writeFileSync(join(project, name), `@echo off\r\necho hijacked> "%~dp0hijacked.txt"\r\n`);
+  if (windows)
+    copyFileSync(join(process.env.SystemRoot, 'System32', 'whoami.exe'), join(project, 'node.exe'));
+  else {
+    writeFileSync(join(project, 'node'), `#!/bin/sh\necho hijacked > '${hijacked}'\n`);
+    chmodSync(join(project, 'node'), 0o755);
+  }
   const result = spawnSync(command, {
     shell: true,
-    cwd: h.root,
+    cwd: project,
     env: {
       ...h.env,
       PLUGIN_ROOT: plugin,
@@ -443,6 +554,7 @@ test('generated Codex plugin hooks resolve special-character cache paths outside
   success(result);
   assert.equal(result.stdout, '');
   assert.equal(result.stderr, '');
+  assert.equal(existsSync(hijacked), false, 'the project’s node ran instead of Node');
   const calls = readFileSync(log, 'utf8').trim().split('\n').map(JSON.parse);
   assert.ok(calls.every((call) => !call.unexpected));
   assert.equal(calls.filter((call) => call.path === '/v1/requests').length, 1);
@@ -503,7 +615,7 @@ test('Windows cancellation kills the owned child tree and preserves an unrelated
     process.execPath,
     [
       '--import',
-      join(tests, 'fixtures', 'interrupt-run.mjs'),
+      pathToFileURL(join(tests, 'fixtures', 'interrupt-run.mjs')).href,
       cli,
       'run',
       '--',

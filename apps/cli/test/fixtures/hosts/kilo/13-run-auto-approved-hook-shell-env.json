@@ -1,0 +1,10 @@
+{
+  "input": {
+    "cwd": "<path>",
+    "sessionID": "ses_fixture21",
+    "callID": "call_fixture23"
+  },
+  "output": {
+    "env": {}
+  }
+}

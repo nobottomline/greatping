@@ -9,6 +9,7 @@ import {
   generateKeys,
   type KeyPairs,
   type Manifest,
+  notificationBinding,
   openEnvelope,
   recipientsFor,
   removeMember,
@@ -108,7 +109,7 @@ function build() {
     recipient: string;
     members?: ReturnType<typeof members>;
     envelope: unknown;
-    expect: { meta: Record<string, string>; createdAt: number };
+    expect: { meta: Record<string, string>; createdAt: number; sender: string };
     payload?: unknown;
     error?: string;
   }> = [
@@ -116,31 +117,31 @@ function build() {
       name: 'question',
       recipient: phone.id,
       envelope: question,
-      expect: { meta: ask, createdAt: NOW },
+      expect: { meta: ask, createdAt: NOW, sender: mac.id },
     },
     {
       name: 'question, second device',
       recipient: tablet.id,
       envelope: question,
-      expect: { meta: ask, createdAt: NOW },
+      expect: { meta: ask, createdAt: NOW, sender: mac.id },
     },
     {
       name: 'attention with project label',
       recipient: phone.id,
       envelope: seal(200, attention, { projectLabel: 'billing-api' }),
-      expect: { meta: attention, createdAt: NOW },
+      expect: { meta: attention, createdAt: NOW, sender: mac.id },
     },
     {
       name: 'message with non-ASCII text',
       recipient: tablet.id,
       envelope: seal(300, notify, { title: 'Готово 🚀', body: 'Сборка прошла. 构建成功。' }),
-      expect: { meta: notify, createdAt: NOW },
+      expect: { meta: notify, createdAt: NOW, sender: mac.id },
     },
     {
       name: 'changed ciphertext',
       recipient: phone.id,
       envelope: { ...question, ct: flip(question.ct) },
-      expect: { meta: ask, createdAt: NOW },
+      expect: { meta: ask, createdAt: NOW, sender: mac.id },
     },
     {
       name: 'changed wrapped key',
@@ -151,50 +152,56 @@ function build() {
           r.id === phone.id ? { ...r, key: flip(r.key) } : r,
         ),
       },
-      expect: { meta: ask, createdAt: NOW },
+      expect: { meta: ask, createdAt: NOW, sender: mac.id },
     },
     {
       name: 'changed signed metadata',
       recipient: phone.id,
       envelope: { ...question, meta: { ...question.meta, hint: 'yes_no' } },
-      expect: { meta: { ...ask, hint: 'yes_no' }, createdAt: NOW },
+      expect: { meta: { ...ask, hint: 'yes_no' }, createdAt: NOW, sender: mac.id },
     },
     {
       name: 'server metadata differs',
       recipient: phone.id,
       envelope: question,
-      expect: { meta: { ...ask, kind: 'notify' }, createdAt: NOW },
+      expect: { meta: { ...ask, kind: 'notify' }, createdAt: NOW, sender: mac.id },
     },
     {
       name: 'sender clock too far from the server',
       recipient: phone.id,
       envelope: question,
-      expect: { meta: ask, createdAt: NOW + 11 * 60 * 1000 },
+      expect: { meta: ask, createdAt: NOW + 11 * 60 * 1000, sender: mac.id },
+    },
+    {
+      name: 'another computer named by the server',
+      recipient: phone.id,
+      envelope: question,
+      expect: { meta: ask, createdAt: NOW, sender: 'mch_other' },
     },
     {
       name: 'not addressed',
       recipient: mac.id,
       envelope: question,
-      expect: { meta: ask, createdAt: NOW },
+      expect: { meta: ask, createdAt: NOW, sender: mac.id },
     },
     {
       name: 'sender removed',
       recipient: phone.id,
       members: members(removeMember(m, { id: phone.id, secret: phone.secret }, mac.id, NOW)),
       envelope: question,
-      expect: { meta: ask, createdAt: NOW },
+      expect: { meta: ask, createdAt: NOW, sender: mac.id },
     },
     {
       name: 'unknown suite',
       recipient: phone.id,
       envelope: { ...question, suite: 'gp-e2e-2' },
-      expect: { meta: ask, createdAt: NOW },
+      expect: { meta: ask, createdAt: NOW, sender: mac.id },
     },
     {
       name: 'unknown field',
       recipient: phone.id,
       envelope: { ...question, note: 'x' },
-      expect: { meta: ask, createdAt: NOW },
+      expect: { meta: ask, createdAt: NOW, sender: mac.id },
     },
   ];
   const secrets: Record<string, KeyPairs> = {
@@ -226,7 +233,7 @@ function build() {
   const t = envelopeTranscript(question, ACCOUNT);
   return {
     description:
-      "GreatPing envelope v1 vectors (docs/e2e-encryption.md). Each case opens `envelope` as `recipient` with that member's X25519 secret, the members listed (the extension state) and the server-visible expectation; the result is `payload` or the error `code`.",
+      "GreatPing envelope v1 vectors (docs/e2e-encryption.md). Each case opens `envelope` as `recipient` with that member's X25519 secret, the members listed (the extension state) and the server-visible expectation; the result is `payload` or the error `code`. `binding` is the notification binding of the named case for its recipient and request id.",
     suite: 'gp-e2e-1',
     accountId: ACCOUNT,
     manifestVersion: m.version,
@@ -243,6 +250,17 @@ function build() {
       C: toHex(t.context),
       R: toHex(t.recipients),
       signed: toHex(t.signed),
+    },
+    binding: {
+      case: 'question',
+      recipient: phone.id,
+      requestId: 'req_vectors',
+      binding: notificationBinding({
+        accountId: ACCOUNT,
+        requestId: 'req_vectors',
+        envelope: question,
+        encSecret: phone.secret.enc,
+      }),
     },
     cases,
   };

@@ -1,0 +1,8 @@
+{
+  "session_id": "00000000-0000-4000-8000-000000000001",
+  "turn_id": "00000000-0000-4000-8000-000000000002",
+  "cwd": "<path>",
+  "transcript_path": "<path>",
+  "model": "model-id",
+  "hook_event_name": "PreModelRequest"
+}

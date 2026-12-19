@@ -1,0 +1,11 @@
+{
+  "session_id": "00000000-0000-4000-8000-000000000001",
+  "transcript_path": "<path>",
+  "cwd": "<path>",
+  "hook_event_name": "Stop",
+  "workspace_dirs": ["<path>"],
+  "model": "<model display name>",
+  "permission_mode": "default",
+  "stop_hook_active": false,
+  "last_assistant_message": "<text>"
+}

@@ -6,7 +6,7 @@ coverage, source-build prerequisites and verification are documented in the
 [native adapter guide](native-adapters.md). The remainder of this guide describes
 the Claude Code and Codex plugin packages.
 
-Claude Code and Codex preview packages combine automatic hooks, the five local
+Claude Code and Codex plugins combine automatic hooks, the five local
 MCP tools and the GreatPing skill. They launch an installed GreatPing CLI; pairing,
 credentials, transport and event handling remain in that CLI. There is one
 canonical skill and one launcher source. No hook downloads or installs a package.
@@ -14,16 +14,22 @@ canonical skill and one launcher source. No hook downloads or installs a package
 | Host | Automatic coverage | Completion default |
 | --- | --- | --- |
 | Claude Code | Native questions, permission requests, MCP input dialogs and their cleanup | Off; explicitly enable with `--finished` |
-| Codex | Finished turns and cleanup on new input or session boundaries | On; disable with `--no-finished` |
+| Codex | Finished turns, its question tool `request_user_input` (with CLI 0.6.0; not native approvals) and cleanup on new input, Esc or session boundaries | On; disable with `--no-finished` |
 
 Native answers and approvals stay in the host. MCP `ask_user` creates a separate
 GreatPing question only when requested. Installing a plugin does not grant hook
-trust; review it in the host, including Codex `/hooks`.
+trust; review it in the host, including Codex `/hooks`. A release that changes
+a hook command also raises the plugin version, because hosts keep a cached
+plugin whose version did not change; after updating, Codex asks to trust the
+new or changed hooks once in `/hooks`.
 
 ## Prerequisites
 
-- GreatPing CLI **>=0.4.0 and <1.0.0**, installed separately and paired through
+- GreatPing CLI **>=0.4.0 and <2.0.0**, installed separately and paired through
   `greatping login`. Check `greatping --version`; source sync does not release npm.
+  Versions compare by SemVer 2.0.0: a prerelease such as `0.5.4-main.g084f975`
+  qualifies, prereleases of 0.4.0 and 2.0.0 do not. Plugins before 0.3.1 accept
+  only a 0.x `X.Y.Z`.
 - Node.js **>=22.20.0**, available as `node` in the host's environment. A saved
   CLI launcher does not remove this bootstrap requirement.
 - A stable executable path that survives runtime updates. The configurator
@@ -47,8 +53,12 @@ codex plugin add greatping@greatping --json
 ```
 
 The internal checkout stores public root catalogs under `oss/`; it is not a
-marketplace root. The OSS exporter overlays them into the public repository.
-After this change is synced there, Git marketplace installation becomes:
+marketplace root. The OSS exporter overlays them into the public repository,
+which carries the packages of its last sync. The Claude Code, Codex and Cursor
+plugin manifests and the OpenCode, Pi and Kilo adapter packages shipped with
+CLI 0.6.0 use plugin version 0.3.1. Plugin versions are independent of the CLI
+version; the marketplace entries that declare a version match their manifests.
+Git marketplace installation:
 
 ```sh
 claude plugin marketplace add nobottomline/greatping
@@ -169,10 +179,12 @@ missing launchers, incompatible CLI versions and integration conflicts.
 
 ## Sources, verification and distribution
 
-Edit `plugins/shared/bridge.mjs` and `skills/greatping/SKILL.md`, then run
+Edit `plugins/shared/bridge.mjs`, the modules it imports
+(`plugins/shared/semver.mjs`, `plugins/shared/windows-command.mjs`, copied
+beside it into every package) and `skills/greatping/SKILL.md`, then run
 `pnpm plugins:build`. Host packages and catalogs are committed generated output.
 `pnpm plugins:check` detects drift in both the internal and public repository.
-`pnpm plugins:test` checks configuration, copied caches, symlink paths, limited
+`pnpm plugins:test` builds the CLI first, then checks configuration, copied caches, symlink paths, limited
 PATH, migration safeguards, MCP forwarding, fail-open hooks and process cleanup.
 `pnpm plugins:test:hosts` requires installed Claude/Codex and a built CLI; it
 installs and removes both plugins in disposable homes without real credentials.

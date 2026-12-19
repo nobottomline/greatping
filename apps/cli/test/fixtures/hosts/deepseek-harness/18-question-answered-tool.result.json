@@ -1,0 +1,34 @@
+{
+  "listener": "session/event",
+  "session": {
+    "$live": "Session",
+    "id": "sdk-session-5"
+  },
+  "event": {
+    "type": "tool/result",
+    "seq": 17,
+    "time": 1767225612397,
+    "data": {
+      "turn": 1,
+      "step": 1,
+      "message": {
+        "role": "tool",
+        "source": {
+          "kind": "tool",
+          "callId": "call_fixture8"
+        },
+        "toolCallId": "call_fixture8",
+        "content": [
+          {
+            "type": "text",
+            "text": "<text>"
+          }
+        ],
+        "isError": false,
+        "id": "00000000-0000-4000-8000-000000000010"
+      }
+    },
+    "sourceEventSeqs": [16],
+    "surfaceOp": "append"
+  }
+}

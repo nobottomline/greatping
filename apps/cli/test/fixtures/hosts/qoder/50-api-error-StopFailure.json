@@ -1,0 +1,12 @@
+{
+  "session_id": "00000000-0000-4000-8000-000000000001",
+  "transcript_path": "<path>",
+  "cwd": "<path>",
+  "hook_event_name": "StopFailure",
+  "workspace_dirs": ["<path>"],
+  "model": "<model display name>",
+  "permission_mode": "default",
+  "error": "invalid_request",
+  "error_details": "<text>",
+  "last_assistant_message": "<text, optional>"
+}

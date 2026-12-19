@@ -1,0 +1,473 @@
+{
+  "host": "kilo",
+  "displayName": "Kilo CLI",
+  "version": "7.8.40",
+  "package": "@kilocode/cli",
+  "installMethod": "npm install --prefix <tmp> --ignore-scripts @kilocode/cli@7.8.40; the platform binary comes from the optional dependency @kilocode/cli-darwin-arm64 (Bun-compiled, 245 MB); postinstall only copies it to bin/.kilo and was skipped; the binary was run directly",
+  "testedAt": "2026-12-02",
+  "producedBy": "real-run",
+  "platform": "darwin-arm64 (macOS 27.2), Node 24.22.3 for the bin shim only",
+  "model": "custom provider in kilo.json: npm @ai-sdk/openai-compatible, options.baseURL = loopback fixture (OpenAI chat completions), apiKey fixture; no Kilo account or login. Kilo still fetched its public model catalog (providerID kilo, 405 models) from the network on first run",
+  "config": {
+    "paths": [
+      "$XDG_CONFIG_HOME/kilo/{config.json,kilo.json,kilo.jsonc,opencode.json,opencode.jsonc} (default ~/.config/kilo; KILO_CONFIG_DIR adds a directory, KILO_CONFIG / KILO_CONFIG_CONTENT a file or inline config)",
+      "managed: /Library/Application Support/kilo/ (macOS), /etc/kilo/ (Linux)"
+    ],
+    "format": "JSON/JSONC (OpenCode schema); plugins are JS/TS modules, not command hooks",
+    "pluginLocations": [
+      "<config dir>/{plugin,plugins}/*.{ts,js} for every config dir: ~/.config/kilo, ~/.kilo, ~/.kilocode, project .kilo/.kilocode walking up to the worktree root, KILO_CONFIG_DIR",
+      "`plugin` array entries (file:// or npm) in any config file"
+    ],
+    "notLoaded": [
+      "~/.config/opencode/{plugin,plugins}/",
+      "~/.config/opencode/opencode.json `plugin` entries",
+      "project .opencode/plugins/ (Kilo only shows a \"Move your opencode configuration\" notice)",
+      "~/.claude/settings.json and project .claude/settings.json hooks (never run)"
+    ],
+    "projectFiles": [
+      ".kilo/",
+      "kilo.json",
+      "kilo.jsonc",
+      "opencode.json",
+      "opencode.jsonc (legacy name, still read)"
+    ],
+    "trust": "none: project .kilo/.kilocode plugins load with no trust prompt (KILO_DISABLE_PROJECT_CONFIG=1 disables project config)",
+    "pluginArrayMerge": "observed: a `plugin` array in ~/.config/kilo/opencode.json replaced (did not extend) the one in ~/.config/kilo/kilo.json"
+  },
+  "pluginApi": {
+    "shape": "OpenCode 1.x server plugin: default export { id, server(ctx) => Hooks }; `server` and `tui` are mutually exclusive, other keys (e.g. GreatPing`s `setup`) are ignored",
+    "ctxKeys": [
+      "client",
+      "project",
+      "worktree",
+      "directory",
+      "experimental_workspace",
+      "serverUrl",
+      "$"
+    ],
+    "hooks": [
+      "event",
+      "config",
+      "tool",
+      "auth",
+      "provider",
+      "chat.message",
+      "chat.params",
+      "chat.headers",
+      "permission.ask",
+      "command.execute.before",
+      "tool.execute.before",
+      "shell.env",
+      "tool.execute.after",
+      "experimental.*",
+      "tool.definition",
+      "dispose"
+    ],
+    "eventShape": "{ id: \"evt_…\", type, properties }",
+    "process": "kilo run: plugins run in the main process (KILO_PROCESS_ROLE=main). TUI: in a worker child process (KILO_PROCESS_ROLE=worker) whose parent is the TUI"
+  },
+  "hooks": {
+    "events": [
+      "permission.asked",
+      "permission.replied",
+      "question.asked",
+      "question.replied",
+      "question.rejected",
+      "session.created",
+      "session.updated",
+      "session.status (busy|idle|retry|offline)",
+      "session.idle",
+      "session.error",
+      "session.drained",
+      "session.drain.interrupted",
+      "session.diff",
+      "session.deleted",
+      "message.updated",
+      "message.part.updated",
+      "message.part.delta",
+      "message.part.removed",
+      "session.next.* (V2 stream events)",
+      "plugin.added",
+      "file.watcher.updated",
+      "…"
+    ],
+    "observed": [
+      "permission.asked",
+      "permission.replied",
+      "question.asked",
+      "question.replied",
+      "question.rejected",
+      "session.created",
+      "session.updated",
+      "session.status",
+      "session.idle",
+      "session.error",
+      "session.drained",
+      "session.drain.interrupted",
+      "session.diff",
+      "message.updated",
+      "message.part.updated",
+      "message.part.delta",
+      "message.part.removed",
+      "session.next.tool.input.delta",
+      "plugin.added",
+      "reference.updated",
+      "integration.updated",
+      "catalog.updated",
+      "file.watcher.updated",
+      "hook:chat.message",
+      "hook:tool.execute.before",
+      "hook:tool.execute.after",
+      "hook:shell.env",
+      "hook:dispose"
+    ],
+    "neverObserved": [
+      "hook:permission.ask (declared in the plugin types but never called in 7.8.40)",
+      "session.network.asked/replied/rejected (published on another bus; not delivered to plugins)",
+      "session.deleted (no session end on exit)"
+    ],
+    "delivery": "async: in-process; event hooks are called with `void hook.event(...)` (not awaited), only for events whose location matches the plugin instance directory",
+    "timeoutDefault": null,
+    "timeoutField": null,
+    "outputSemantics": "event hook return ignored; tool.execute.before/shell.env/permission.ask mutate `output`"
+  },
+  "sessionIdField": "properties.sessionID (ses_…); permission/question request ids: properties.id (per_…/que_…) on asked, properties.requestID on replied/rejected",
+  "timestampField": null,
+  "timestampNotes": "permission/question/session.idle/session.error events carry no time; event.id (evt_…) is ascending; message.part.updated has `time` (epoch ms), session.next.* has ISO `timestamp`, retry status has `next` (epoch ms)",
+  "cwdField": "plugin ctx.directory / ctx.worktree (not in event payloads)",
+  "envMarkers": [
+    {
+      "name": "KILO",
+      "valueShape": "1",
+      "inHookEnv": true,
+      "leaksToShellTool": true
+    },
+    {
+      "name": "KILO_PID",
+      "valueShape": "pid",
+      "inHookEnv": true,
+      "leaksToShellTool": true
+    },
+    {
+      "name": "KILO_RUN_ID",
+      "valueShape": "uuid",
+      "inHookEnv": true,
+      "leaksToShellTool": true
+    },
+    {
+      "name": "KILO_PROCESS_ROLE",
+      "valueShape": "main|worker",
+      "inHookEnv": true,
+      "leaksToShellTool": true
+    },
+    {
+      "name": "KILOCODE_FEATURE",
+      "valueShape": "cli",
+      "inHookEnv": true,
+      "leaksToShellTool": true
+    },
+    {
+      "name": "KILOCODE_VERSION",
+      "valueShape": "semver",
+      "inHookEnv": true,
+      "leaksToShellTool": true
+    },
+    {
+      "name": "KILO_BACKGROUND_PROCESS_PORTS",
+      "valueShape": "true (TUI only)",
+      "inHookEnv": true,
+      "leaksToShellTool": true
+    },
+    {
+      "name": "OPENCODE",
+      "valueShape": "1 (also set by OpenCode: not a Kilo marker)",
+      "inHookEnv": true,
+      "leaksToShellTool": true
+    },
+    {
+      "name": "AGENT",
+      "valueShape": "1",
+      "inHookEnv": true,
+      "leaksToShellTool": true
+    },
+    {
+      "name": "KILO_SERVER_USERNAME",
+      "valueShape": "kilo (TUI only)",
+      "inHookEnv": true,
+      "leaksToShellTool": false
+    },
+    {
+      "name": "KILO_SERVER_PASSWORD",
+      "valueShape": "secret (TUI only)",
+      "inHookEnv": true,
+      "leaksToShellTool": false
+    }
+  ],
+  "events": [
+    {
+      "file": "01-run-finished-session-created.json",
+      "event": "session.created",
+      "scenario": "run-finished",
+      "sequence": 1,
+      "notes": "kilo run: session permission rules deny question, suggest, plan_enter, plan_exit"
+    },
+    {
+      "file": "02-run-finished-hook-chat-message.json",
+      "event": "hook:chat.message",
+      "scenario": "run-finished",
+      "sequence": 2,
+      "notes": ""
+    },
+    {
+      "file": "03-run-finished-session-status.json",
+      "event": "session.status",
+      "scenario": "run-finished",
+      "sequence": 3,
+      "notes": ""
+    },
+    {
+      "file": "04-run-finished-session-status.json",
+      "event": "session.status",
+      "scenario": "run-finished",
+      "sequence": 4,
+      "notes": ""
+    },
+    {
+      "file": "05-run-finished-session-idle.json",
+      "event": "session.idle",
+      "scenario": "run-finished",
+      "sequence": 5,
+      "notes": ""
+    },
+    {
+      "file": "06-run-finished-session-drained.json",
+      "event": "session.drained",
+      "scenario": "run-finished",
+      "sequence": 6,
+      "notes": "Kilo-only event after idle; token is a uuid"
+    },
+    {
+      "file": "07-run-finished-hook-dispose.json",
+      "event": "hook:dispose",
+      "scenario": "run-finished",
+      "sequence": 7,
+      "notes": "plugin dispose at process exit; no session.deleted or session-end event"
+    },
+    {
+      "file": "08-run-permission-autorejected-hook-tool-execute-before.json",
+      "event": "hook:tool.execute.before",
+      "scenario": "run-permission-autorejected",
+      "sequence": 8,
+      "notes": "fires BEFORE permission.asked"
+    },
+    {
+      "file": "09-run-permission-autorejected-permission-asked.json",
+      "event": "permission.asked",
+      "scenario": "run-permission-autorejected",
+      "sequence": 9,
+      "notes": ""
+    },
+    {
+      "file": "10-run-permission-autorejected-permission-replied.json",
+      "event": "permission.replied",
+      "scenario": "run-permission-autorejected",
+      "sequence": 10,
+      "notes": "kilo run without --auto rejects within ~1 ms; the CLI exits 1"
+    },
+    {
+      "file": "11-run-auto-approved-permission-asked.json",
+      "event": "permission.asked",
+      "scenario": "run-auto-approved",
+      "sequence": 11,
+      "notes": "still asked under --auto"
+    },
+    {
+      "file": "12-run-auto-approved-permission-replied.json",
+      "event": "permission.replied",
+      "scenario": "run-auto-approved",
+      "sequence": 12,
+      "notes": "--auto replies once within ~1 ms"
+    },
+    {
+      "file": "13-run-auto-approved-hook-shell-env.json",
+      "event": "hook:shell.env",
+      "scenario": "run-auto-approved",
+      "sequence": 13,
+      "notes": ""
+    },
+    {
+      "file": "14-run-auto-approved-hook-tool-execute-after.json",
+      "event": "hook:tool.execute.after",
+      "scenario": "run-auto-approved",
+      "sequence": 14,
+      "notes": ""
+    },
+    {
+      "file": "15-policy-allowed-hook-tool-execute-before.json",
+      "event": "hook:tool.execute.before",
+      "scenario": "policy-allowed",
+      "sequence": 15,
+      "notes": "permission bash=allow: no permission.asked/replied at all"
+    },
+    {
+      "file": "16-tui-permission-approved-permission-asked.json",
+      "event": "permission.asked",
+      "scenario": "tui-permission-approved",
+      "sequence": 16,
+      "notes": ""
+    },
+    {
+      "file": "17-tui-permission-approved-permission-replied.json",
+      "event": "permission.replied",
+      "scenario": "tui-permission-approved",
+      "sequence": 17,
+      "notes": "Allow once (Enter); fires before the tool runs"
+    },
+    {
+      "file": "18-tui-permission-approved-session-idle.json",
+      "event": "session.idle",
+      "scenario": "tui-permission-approved",
+      "sequence": 18,
+      "notes": ""
+    },
+    {
+      "file": "19-tui-permission-denied-permission-asked.json",
+      "event": "permission.asked",
+      "scenario": "tui-permission-denied",
+      "sequence": 19,
+      "notes": ""
+    },
+    {
+      "file": "20-tui-permission-denied-permission-replied.json",
+      "event": "permission.replied",
+      "scenario": "tui-permission-denied",
+      "sequence": 20,
+      "notes": "Reject + empty feedback; the turn ends without another model call"
+    },
+    {
+      "file": "21-tui-permission-denied-session-idle.json",
+      "event": "session.idle",
+      "scenario": "tui-permission-denied",
+      "sequence": 21,
+      "notes": ""
+    },
+    {
+      "file": "22-tui-permission-ctrl-c-permission-replied.json",
+      "event": "permission.replied",
+      "scenario": "tui-permission-ctrl-c",
+      "sequence": 22,
+      "notes": "Ctrl-C while the dialog is open rejects directly"
+    },
+    {
+      "file": "23-tui-question-answered-question-asked.json",
+      "event": "question.asked",
+      "scenario": "tui-question-answered",
+      "sequence": 23,
+      "notes": ""
+    },
+    {
+      "file": "24-tui-question-answered-question-replied.json",
+      "event": "question.replied",
+      "scenario": "tui-question-answered",
+      "sequence": 24,
+      "notes": ""
+    },
+    {
+      "file": "25-tui-question-answered-hook-tool-execute-after.json",
+      "event": "hook:tool.execute.after",
+      "scenario": "tui-question-answered",
+      "sequence": 25,
+      "notes": ""
+    },
+    {
+      "file": "26-tui-question-dismissed-question-rejected.json",
+      "event": "question.rejected",
+      "scenario": "tui-question-dismissed",
+      "sequence": 26,
+      "notes": "Esc dismisses the question"
+    },
+    {
+      "file": "27-tui-interrupt-session-error.json",
+      "event": "session.error",
+      "scenario": "tui-interrupt",
+      "sequence": 27,
+      "notes": "double Esc while streaming: MessageAbortedError"
+    },
+    {
+      "file": "28-tui-interrupt-session-idle.json",
+      "event": "session.idle",
+      "scenario": "tui-interrupt",
+      "sequence": 28,
+      "notes": ""
+    },
+    {
+      "file": "29-tui-interrupt-session-drain-interrupted.json",
+      "event": "session.drain.interrupted",
+      "scenario": "tui-interrupt",
+      "sequence": 29,
+      "notes": ""
+    },
+    {
+      "file": "30-api-error-400-session-error.json",
+      "event": "session.error",
+      "scenario": "api-error-400",
+      "sequence": 30,
+      "notes": "non-retryable APIError; followed by two session.status idle + session.idle pairs"
+    },
+    {
+      "file": "31-api-error-500-session-status.json",
+      "event": "session.status",
+      "scenario": "api-error-500",
+      "sequence": 31,
+      "notes": "retryable 500: status retry with attempt and next (epoch ms)"
+    },
+    {
+      "file": "32-api-error-500-session-error.json",
+      "event": "session.error",
+      "scenario": "api-error-500",
+      "sequence": 32,
+      "notes": "after KILO_SESSION_RETRY_LIMIT=2 retries"
+    },
+    {
+      "file": "33-model-unreachable-session-status.json",
+      "event": "session.status",
+      "scenario": "model-unreachable",
+      "sequence": 33,
+      "notes": "connection refused: offline/retry loop every 5 s, no session.error, turn never ends"
+    },
+    {
+      "file": "34-subagent-session-created.json",
+      "event": "session.created",
+      "scenario": "subagent",
+      "sequence": 34,
+      "notes": "child session of the task tool carries info.parentID"
+    },
+    {
+      "file": "35-subagent-session-idle.json",
+      "event": "session.idle",
+      "scenario": "subagent",
+      "sequence": 35,
+      "notes": "the child session goes idle first, then the parent"
+    }
+  ],
+  "closings": {
+    "permission": "permission.replied {requestID, reply: once|always|reject}: fires at the decision, before the tool runs (approve) or right before the tool part errors (reject). Ctrl-C in the dialog rejects directly; Esc only opens the feedback stage and replies after Enter. A reject ends the turn (session.idle) without another model call",
+    "question": "question.replied {requestID, answers} or question.rejected {requestID} (Esc)",
+    "elicitation": "not supported: MCP client capability `elicitation` is commented out in 7.8.40",
+    "finished": "session.status idle + session.idle (+ session.drained) per turn; the adapter must ignore child sessions (session.created info.parentID)",
+    "error": "session.error {error:{name:APIError,data:{statusCode,isRetryable,…}}} then idle twice; retryable errors first emit session.status retry; an unreachable endpoint loops session.status offline/retry every 5 s and never ends the turn",
+    "interrupt": "double Esc while busy: session.error {name: MessageAbortedError} + session.idle twice + session.drain.interrupted",
+    "sessionEnd": "none; only the plugin dispose hook at process exit"
+  },
+  "gaps": [
+    "MCP elicitation unsupported",
+    "no session end event",
+    "kilo run: question tool not offered (client run); permissions auto-rejected unless --auto",
+    "permission.ask hook never fires",
+    "the 1.5 s hold is required: kilo run answers permission.asked within ~1 ms (reject, or once under --auto)"
+  ],
+  "notes": [
+    "Kilo does not load OpenCode plugin locations: GreatPing`s OpenCode adapter must be installed into ~/.config/kilo/plugins (or a kilo.json plugin entry) to run in Kilo",
+    "an OpenCode adapter placed in Kilo would report host opencode: it must be told the real host"
+  ]
+}

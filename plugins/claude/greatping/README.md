@@ -2,7 +2,7 @@
 
 Phone alerts for native questions and permissions, with explicit GreatPing MCP tools.
 
-This preview plugin requires an installed GreatPing CLI >=0.4.0 and <1.0.0,
+This plugin requires an installed GreatPing CLI >=0.4.0 and <2.0.0,
 and Node.js >=22.20.0 available to the host. It does not download a runtime or
 pair your computer. Run `greatping login` yourself if pairing is needed.
 

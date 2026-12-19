@@ -1,0 +1,24 @@
+{
+  "name": "@greatping/kilo",
+  "version": "0.3.1",
+  "type": "module",
+  "license": "MIT",
+  "description": "GreatPing native kilo adapter, phone alerts, tools and skill.",
+  "repository": "https://github.com/nobottomline/greatping",
+  "files": [
+    "index.js",
+    "bridge.mjs",
+    "windows-command.mjs",
+    "semver.mjs",
+    "native.mjs",
+    "opencode-v1.mjs",
+    "skills",
+    "LICENSE",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=22.20.0",
+    "kilo": "7.8.40"
+  },
+  "main": "./index.js"
+}

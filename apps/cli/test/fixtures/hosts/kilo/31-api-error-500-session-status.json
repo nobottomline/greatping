@@ -1,0 +1,13 @@
+{
+  "id": "evt_fixture59",
+  "type": "session.status",
+  "properties": {
+    "sessionID": "ses_fixture60",
+    "status": {
+      "type": "retry",
+      "attempt": 1,
+      "message": "<text>",
+      "next": 1796248127494
+    }
+  }
+}

@@ -1,11 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  buildCodeLink,
-  buildPairDeepLink,
-  buildSchemeCodeLink,
-  codeLinkKindOf,
-  parseCodeLink,
-} from '../src';
+import { buildCodeLink, buildPairDeepLink, codeLinkKindOf, parseCodeLink } from '../src';
 
 describe('code links', () => {
   it('puts the code in the fragment of a site link', () => {
@@ -21,10 +15,6 @@ describe('code links', () => {
     expect(buildCodeLink('link', 'ABCD-EFGH')).toHaveLength(32);
   });
 
-  it('still builds the older scheme link', () => {
-    expect(buildSchemeCodeLink('link', 'k7qmx2zp')).toBe('greatping://link?code=K7QM-X2ZP');
-  });
-
   it('refuses to build a link for anything but a code', () => {
     for (const bad of ['', 'K7QM', 'K7QM-X2ZP0', 'K7QM-X2Z1', 'K7QM X2ZP', 'K7QM-X2Z/'])
       expect(() => buildCodeLink('pair', bad)).toThrow();
@@ -33,7 +23,8 @@ describe('code links', () => {
   it('reads back what it builds', () => {
     for (const kind of ['pair', 'link'] as const) {
       expect(parseCodeLink(buildCodeLink(kind, 'ABCD-EFGH'))).toEqual({ kind, code: 'ABCDEFGH' });
-      expect(parseCodeLink(buildSchemeCodeLink(kind, 'ABCD-EFGH'))).toEqual({
+      // The older scheme link of CLI 0.5 and earlier.
+      expect(parseCodeLink(`greatping://${kind}?code=ABCD-EFGH`)).toEqual({
         kind,
         code: 'ABCDEFGH',
       });

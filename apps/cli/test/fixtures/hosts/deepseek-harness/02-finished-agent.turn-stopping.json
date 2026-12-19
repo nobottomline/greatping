@@ -1,0 +1,16 @@
+{
+  "listener": "agent/turn-stopping",
+  "payload": {
+    "turn": 1,
+    "signal": {
+      "$live": "AbortSignal",
+      "aborted": false
+    },
+    "agent": {
+      "$live": "Agent",
+      "id": "sdk-session-1",
+      "sessionId": "sdk-session-1",
+      "status": "running"
+    }
+  }
+}

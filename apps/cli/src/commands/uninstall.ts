@@ -12,8 +12,9 @@ import {
   type RemovalAction,
   removeEmptyDirectory,
 } from '../integrations/removal';
+import { shortPaths } from '../integrations/skills-cli';
 import { CommandInterrupted, withProgress } from '../progress';
-import { confirm, interactive, print, ui } from '../ui';
+import { confirm, interactive, muted, print, ui } from '../ui';
 import { UsageError } from './usage';
 
 interface UninstallOptions {
@@ -24,7 +25,8 @@ interface UninstallOptions {
 }
 
 export async function uninstall(options: UninstallOptions): Promise<number> {
-  const config = loadConfig();
+  // A dry run changes nothing, Windows access rules included.
+  const config = loadConfig({ protect: !options.dryRun });
   let removalSignal: AbortSignal | undefined;
   let pairingUnknown = false;
   if (existsSync(configPath())) {
@@ -74,12 +76,20 @@ export async function uninstall(options: UninstallOptions): Promise<number> {
         : [];
   const backups = backupRemoval();
   const dir = configDir();
+  // Folders GreatPing filled itself: removed whole. `adapters` is only a
+  // parent, emptied by the adapters' removal and then left only if it is not.
+  const directories = new Set(['hook-state', 'project-commands', 'plugins']);
   const local: RemovalAction[] = [
     'config.json',
     'alerts.json',
     'setup-options.json',
     'update-check.json',
     'hook-state',
+    // Sealed project commands taken from the server and not yet applied.
+    'project-commands',
+    // Saved launcher choices and capability caches of plugins and native adapters.
+    'plugins',
+    'adapters',
     'installation.json',
   ]
     .filter((name) => existsSync(join(dir, name)))
@@ -88,7 +98,8 @@ export async function uninstall(options: UninstallOptions): Promise<number> {
       label: `Remove GreatPing local ${name}`,
       run: () => {
         if (name === 'config.json') removeConfig(config);
-        else rmSync(join(dir, name), { recursive: name === 'hook-state', force: true });
+        else if (name === 'adapters') removeEmptyDirectory(join(dir, name));
+        else rmSync(join(dir, name), { recursive: directories.has(name), force: true });
       },
     }));
   // Keep the journal until every earlier removal has succeeded.
@@ -122,9 +133,9 @@ export async function uninstall(options: UninstallOptions): Promise<number> {
     process.stdout.write(
       `${JSON.stringify({ dryRun: true, actions: plan.map(({ id, label, problem }) => ({ id, label, ...(problem ? { problem } : {}) })), package: root ? 'global' : 'checkout-or-external', packageManager: installation.manager, serverRevocation: options.localOnly ? 'skipped' : isPaired(config) ? 'planned' : 'not-paired' })}\n`,
     );
-  ui.heading(options.dryRun ? 'GreatPing removal plan' : 'Uninstall GreatPing');
+  ui.heading(options.dryRun ? 'Removal plan (dry run)' : 'Uninstall');
   for (const action of plan) {
-    print(`  • ${action.label}`);
+    print(`  ${muted('•')} ${shortPaths(action.label)}`);
     if (action.problem) ui.warn(action.problem);
   }
   if (options.localOnly && (isPaired(config) || pairingUnknown))
@@ -133,7 +144,7 @@ export async function uninstall(options: UninstallOptions): Promise<number> {
     );
   if (!root)
     ui.info(
-      'The running CLI is a checkout or an external installation. Its source/package is preserved; use the original package manager if needed.',
+      'This CLI runs from a source checkout or another installer, so it is kept; remove it the way it was installed.',
     );
   if (options.dryRun) {
     ui.info('Dry run: nothing was changed and no network or package-manager commands were run.');
@@ -211,8 +222,8 @@ export async function uninstall(options: UninstallOptions): Promise<number> {
     },
   );
   for (const result of results) {
-    if (result.status === 'failed') ui.error(result.label, result.error);
-    else ui.success(result.label);
+    if (result.status === 'failed') ui.error(shortPaths(result.label), result.error);
+    else ui.success(shortPaths(result.label));
   }
   const failed = results.some((r) => r.status === 'failed');
   if (failed)

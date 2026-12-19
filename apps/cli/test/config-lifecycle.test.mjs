@@ -1,6 +1,15 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { existsSync, mkdtempSync, readdirSync, rmSync, statSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  rmSync,
+  statSync,
+  utimesSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -9,6 +18,7 @@ import {
   configDir,
   configPath,
   DEFAULT_API_URL,
+  hasSavedPairing,
   loadConfig,
   removeConfig,
   saveConfig,
@@ -74,6 +84,24 @@ for (const lifecycle of ['logout', 'uninstall', 're-pair'])
       );
       if (lifecycle === 'uninstall') assert.equal(existsSync(configPath()), false);
     }));
+
+test('a saved pairing is detected without loading the credential', async () => {
+  await home(() => {
+    assert.equal(hasSavedPairing(), false, 'no config');
+    mkdirSync(configDir(), { recursive: true });
+    for (const [text, expected] of [
+      ['[]', false],
+      ['{', false],
+      ['{"machineId":"m","machineToken":""}', false],
+      ['{"machineId":"","machineToken":"t"}', false],
+      ['{"machineId":"m","machineToken":7}', false],
+      ['{"machineId":"m","machineToken":"t"}', true],
+    ]) {
+      writeFileSync(configPath(), text);
+      assert.equal(hasSavedPairing(), expected, text);
+    }
+  });
+});
 
 test('out-of-order manifest refresh preserves newer version and concurrent ceremony changes', async () =>
   home(async () => {
@@ -156,6 +184,52 @@ for(let i=0;i<25;i++) updateConfig(expected,current=>({...current,pendingCeremon
     );
   }));
 
+test('setups running at once keep every entry of the installation journal', async () =>
+  home(async (root) => {
+    const ownership = new URL('../src/integrations/ownership.ts', import.meta.url).href;
+    const workers = Array.from({ length: 4 }, (_, n) =>
+      worker(
+        `import {recordAsset} from ${JSON.stringify(ownership)};
+for(let i=0;i<10;i++) recordAsset({kind:'backup',path:'/synthetic/${n}/'+i,fingerprint:'x'});`,
+        { XDG_CONFIG_HOME: root },
+      ),
+    );
+    for (const result of await Promise.all(workers.map((w) => w.closed)))
+      assert.equal(result.code, 0, result.stderr);
+    const { ownedAssets } = await import(ownership);
+    assert.equal(ownedAssets().length, 40);
+  }));
+
+test('two agents setting up a skill copy they share at once both stay its installers', async () =>
+  home(async (root) => {
+    const skill = new URL('../src/integrations/skill.ts', import.meta.url).href;
+    const { ownedAssets } = await import('../src/integrations/ownership.ts');
+    // One setup per agent, as people run them: the first install of the
+    // copy races with the other agent's check of it.
+    for (let round = 0; round < 6; round++) {
+      const config = join(root, `round-${round}`);
+      const shared = join(config, 'shared-home');
+      const env = { XDG_CONFIG_HOME: config, HOME: root, QWEN_HOME: shared, COPILOT_HOME: shared };
+      const workers = ['qwen', 'copilot'].map((host) =>
+        worker(
+          `import {installSkill} from ${JSON.stringify(skill)};
+installSkill('${host}');`,
+          env,
+        ),
+      );
+      for (const result of await Promise.all(workers.map((w) => w.closed)))
+        assert.equal(result.code, 0, result.stderr);
+      const before = process.env.XDG_CONFIG_HOME;
+      process.env.XDG_CONFIG_HOME = config;
+      try {
+        const [entry] = ownedAssets().filter((asset) => asset.kind === 'skill');
+        assert.deepEqual([...(entry.hosts ?? [entry.host])].sort(), ['copilot', 'qwen']);
+      } finally {
+        process.env.XDG_CONFIG_HOME = before;
+      }
+    }
+  }));
+
 test('a killed writer does not prevent later config updates', async () =>
   home(async (root) => {
     saveConfig(pairedConfig(DEFAULT_API_URL));
@@ -174,6 +248,45 @@ updateConfig(loadConfig(), current=>{ console.log('LOCKED'); Atomics.wait(new In
       readdirSync(configDir()).filter((n) => n.startsWith('.config-lock')),
       [],
     );
+  }));
+
+test('a ticket left by a dead writer whose process id was reused does not block updates', async () =>
+  home(async () => {
+    saveConfig(pairedConfig(DEFAULT_API_URL));
+    // Named by a running process (this one), published long before any wait could last.
+    const left = join(configDir(), `.config-lock-${process.pid}-left`);
+    writeFileSync(left, '1');
+    const old = new Date(Date.now() - 120_000);
+    utimesSync(left, old, old);
+    const started = Date.now();
+    updateConfig(loadConfig(), (current) => ({ ...current, manifest: newest }));
+    assert.ok(Date.now() - started < 1000);
+    assert.equal(loadConfig().manifest.version, newest.version);
+    assert.equal(existsSync(left), false);
+  }));
+
+test('a writer whose ticket was taken over as stale never publishes its change', async () =>
+  home(async () => {
+    const old = pairedConfig(DEFAULT_API_URL);
+    saveConfig(old);
+    assert.throws(
+      () =>
+        updateConfig(loadConfig(), (current) => {
+          // Suspended past the ticket's lifetime: another writer removed the
+          // ticket as stale and paired this computer again meanwhile.
+          for (const name of readdirSync(configDir()))
+            if (name.startsWith(`.config-lock-${process.pid}-`))
+              rmSync(join(configDir(), name), { force: true });
+          writeFileSync(
+            configPath(),
+            JSON.stringify({ ...old, machineToken: 'NEW TOKEN', manifestEncoding: 2 }),
+          );
+          return { ...current, manifest: newest };
+        }),
+      /pairing is busy/,
+    );
+    assert.equal(loadConfig().machineToken, 'NEW TOKEN');
+    assert.equal(loadConfig().manifest.version, manifest.version);
   }));
 
 test('a live config writer has a bounded wait and cannot be stolen', async () =>

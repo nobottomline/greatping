@@ -1,0 +1,9 @@
+{
+  "id": "evt_fixture41",
+  "type": "permission.replied",
+  "properties": {
+    "sessionID": "ses_fixture42",
+    "requestID": "per_fixture43",
+    "reply": "reject"
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "cwd": "<path>",
+  "hookEventName": "UserPromptSubmit",
+  "mode": "yolo",
+  "prompt": "<prompt>",
+  "sessionId": "sess_00000000-0000-4000-8000-000000000001",
+  "timestamp": "2026-01-01T00:00:00.000Z",
+  "traceId": "00000000-0000-4000-8000-000000000003",
+  "turnId": "turn_00000000-0000-4000-8000-000000000002",
+  "hook_event_name": "UserPromptSubmit",
+  "permission_mode": "yolo",
+  "session_id": "sess_00000000-0000-4000-8000-000000000001",
+  "transcript_path": "<path>",
+  "transcriptPath": "<path>"
+}

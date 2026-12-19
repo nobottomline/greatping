@@ -1,0 +1,27 @@
+{
+  "session_id": "00000000-0000-4000-8000-000000000001",
+  "transcript_path": "<path>",
+  "cwd": "<path>",
+  "parent_session_id": null,
+  "hook_event_name": "pre_tool",
+  "tool_name": "ui.ask_user_question",
+  "tool_call_id": "call_fixture8",
+  "tool_input": {
+    "questions": [
+      {
+        "question": "<value>",
+        "header": "<value>",
+        "options": [
+          {
+            "label": "<value>",
+            "description": "<value>"
+          },
+          {
+            "label": "<value>",
+            "description": "<value>"
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,26 @@
+{
+  "session_id": "00000000-0000-4000-8000-000000000024",
+  "transcript_path": "<path>",
+  "cwd": "<path>",
+  "hook_event_name": "PermissionRequest",
+  "tool_name": "mcp__hle__hl_elicit",
+  "tool_input": {},
+  "agent_type": "cli",
+  "call_id": "call_fixture25",
+  "tool_use_id": "call_fixture25",
+  "permission_suggestions": [
+    {
+      "rule": {
+        "toolName": "mcp__hle__hl_elicit"
+      },
+      "behavior": "allow",
+      "destination": "session",
+      "label": "<text>"
+    }
+  ],
+  "permission_mode": "default",
+  "client": "CLI",
+  "version": "2.188.1",
+  "generation_id": "fixture26",
+  "model": "custom-local:fixture-model"
+}

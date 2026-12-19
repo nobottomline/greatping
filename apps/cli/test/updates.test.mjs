@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { configDir } from '../src/config.ts';
-import { checkForUpdates, refreshUpdateCache } from '../src/updates.ts';
+import { checkForUpdates, refreshUpdateCache, updateStatus } from '../src/updates.ts';
 
 async function isolated(run) {
   const root = mkdtempSync(join(tmpdir(), 'greatping-updates-'));
@@ -134,6 +134,7 @@ test('explicit checks bypass fresh cached metadata and return honest failure JSO
       assert.equal(await checkForUpdates({ json: true }), 0);
       assert.equal(JSON.parse(output).latest, '99.0.0');
       assert.equal(JSON.parse(output).updateAvailable, true);
+      assert.equal(JSON.parse(output).status, 'outdated');
       assert.equal(JSON.parse(readFileSync(file)).latest, '99.0.0');
       output = '';
       globalThis.fetch = async () => {
@@ -141,9 +142,31 @@ test('explicit checks bypass fresh cached metadata and return honest failure JSO
       };
       assert.equal(await checkForUpdates({ json: true }), 1);
       assert.equal(JSON.parse(output).latest, null);
+      assert.equal(JSON.parse(output).status, 'unknown');
       assert.equal(JSON.parse(output).updateAvailable, null);
       assert.equal(JSON.parse(readFileSync(file)).latest, '99.0.0');
     } finally {
       process.stdout.write = original;
     }
   }));
+
+test('the installed version stands against npm latest by SemVer, labeled builds included', () => {
+  for (const [current, latest, status] of [
+    ['0.5.2', '0.5.3', 'outdated'],
+    ['0.5.3', '0.5.3', 'current'],
+    ['0.5.3', '0.5.2', 'ahead'],
+    ['0.9.0', '0.10.0', 'outdated'],
+    // An unreleased build of the next version: ahead of the release before
+    // it, behind its own release and anything later.
+    ['0.5.4-main.g084f975', '0.5.3', 'ahead'],
+    ['0.5.4-main.g084f975', '0.5.4', 'outdated'],
+    ['0.5.4-main.g084f975', '0.5.5', 'outdated'],
+    // Build metadata does not order.
+    ['0.5.4+g084f975', '0.5.4', 'current'],
+    ['1.0.0-rc.1', '0.9.9', 'ahead'],
+    // A version that is not SemVer cannot be compared.
+    ['0.5.3-main.0841975', '0.5.3', 'unknown'],
+    ['0.5.3', 'latest', 'unknown'],
+  ])
+    assert.equal(updateStatus(current, latest), status, `${current} vs ${latest}`);
+});

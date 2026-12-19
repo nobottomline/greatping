@@ -23,14 +23,15 @@ import time
 CLI = Path(os.environ.get('GREATPING_TEST_CLI', Path(__file__).resolve().parents[1] / 'dist/index.js'))
 NODE = os.environ.get('GREATPING_TEST_NODE') or subprocess.check_output(
     ['node', '-p', 'process.execPath'], text=True).strip()
+ISOLATED_HOSTS = (Path(__file__).resolve().parent / 'fixtures/isolated-hosts.mjs').as_uri()
 ACTIVE = []
 
 
 class Terminal:
-    def __init__(self, args, env, rows=24, cols=80, read_size=65536):
+    def __init__(self, args, env, rows=24, cols=80, read_size=65536, cli=CLI):
         self.master, slave = pty.openpty()
         fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack('HHHH', rows, cols, 0, 0))
-        self.process = subprocess.Popen([NODE, str(CLI), *args], stdin=slave,
+        self.process = subprocess.Popen([NODE, str(cli), *args], stdin=slave,
                                         stdout=subprocess.PIPE, stderr=slave, env=env,
                                         start_new_session=True)
         os.close(slave)
@@ -99,6 +100,7 @@ def fixture(root):
     (home / '.codex/config.toml').write_text('')
     (bin_dir / 'node').symlink_to(NODE)
     scripts = {
+        'claude': "console.log('2.1.300 (Claude Code)');",
         'codex': """const fs = require('node:fs'), path = require('node:path');
 const file = path.join(process.env.CODEX_HOME, 'config.toml');
 const args = process.argv.slice(2);
@@ -123,6 +125,7 @@ process.exit(Number(process.env.CLI_TEST_NPX_EXIT || '0'));
         'HOME': str(home), 'XDG_CONFIG_HOME': str(home / '.config'),
         'CODEX_HOME': str(home / '.codex'), 'PATH': f'{bin_dir}:/usr/bin:/bin',
         'TERM': 'xterm-256color', 'LANG': 'en_US.UTF-8', 'NO_COLOR': '1',
+        'NODE_OPTIONS': f'--import={ISOLATED_HOSTS}',
     }
 
 
@@ -194,7 +197,7 @@ try:
         settings = json.loads((home / '.claude/settings.json').read_text())
         assert 'PreToolUse' not in settings['hooks'] and 'PermissionRequest' not in settings['hooks']
         assert settings['hooks']['Stop'][0]['hooks'][0]['args'][-2:] == ['--alerts', 'tool-input']
-        assert 'Claude Code: turn on alerts' in t.output and 'Codex: add GreatPing tools' in t.output
+        assert 'Claude Code: turn on alerts' in t.output and 'Codex: add the GreatPing MCP tools' in t.output
         before = hashes(home)
         t = plan(env); t.wait('No changes needed'); t.send('\r'); t.finish()
         assert 'Tool input, finished turns' in t.output
@@ -232,17 +235,17 @@ try:
         t = customize(env, ['setup', 'claude']); t.wait('◻ Skill'); leave(t); t.finish()
         print('PASS Turning the skill off removes it and the choice is remembered')
 
-        t = plan(env, ['setup', 'claude']); t.press(DOWN * 3 + '\r', '◆  Other agents'); apply(t, ' ')
+        t = plan(env, ['setup', 'claude']); t.press(DOWN * 3 + '\r', '◆  Skill for other agents'); apply(t, ' ')
         t.wait('Skills installer fixture completed.'); t.finish()
         assert json.loads((home / 'npx-args.json').read_text()) == [
             '--yes', 'skills@1.7.0', 'add', 'nobottomline/greatping', '--skill', 'greatping',
             '--global',
         ]
         assert not claude_skill.exists()
-        print('PASS Other agents are handed to npx skills and stdout stays clean')
+        print('PASS The skill for other agents is handed to npx skills and stdout stays clean')
 
         t = plan({**env, 'CLI_TEST_NPX_EXIT': '1'}, ['setup', 'claude'])
-        t.press(DOWN * 3 + '\r', '◆  Other agents'); apply(t, ' ')
+        t.press(DOWN * 3 + '\r', '◆  Skill for other agents'); apply(t, ' ')
         t.wait('did not complete'); t.finish(1)
         assert json.loads((home / '.claude/settings.json').read_text()).get('hooks')
         assert not (home / '.agents/skills').exists()
@@ -281,6 +284,20 @@ try:
         assert json.loads((selected_home / '.claude/settings.json').read_text()).get('hooks')
         print('PASS Explicit agent selection preserves unselected host settings')
 
+        trace_home, trace_env = fixture(home.parent / 'trace-selection')
+        (trace_home / '.copilot/logs').mkdir(parents=True)
+        (trace_home / '.copilot/ide').mkdir()
+        t = plan(trace_env, cols=120)
+        t.wait('Copilot CLI · keep current settings'); t.send('\r'); t.finish()
+        assert not (trace_home / '.copilot/hooks').exists()
+        t = Terminal(['setup', '--no-skill'], trace_env, cols=120)
+        t.wait('◻ Copilot CLI')
+        t.press(DOWN * 2, 'Only ~/.copilot was found, no copilot command')
+        t.press(' \r', 'Review setup')
+        t.wait('Copilot CLI · Permissions'); t.send('\r'); t.finish()
+        assert (trace_home / '.copilot/hooks/greatping.json').exists()
+        print('PASS Copilot runtime traces are unselected by default but can be selected')
+
         # Native integrations are planned together, and all review rows remain reachable.
         native_home, native_env = fixture(home.parent / 'native-plan')
         (native_home / '.config/opencode').mkdir(parents=True)
@@ -289,7 +306,9 @@ try:
         t = Terminal(['setup', '--no-skill'], native_env)
         t.wait('Choose agents'); t.send('\x1b'); t.finish()
         assert hashes(native_home) == before
-        t = plan(native_env, rows=10, cols=44)
+        t = Terminal(['setup', '--no-skill'], native_env, rows=10, cols=44)
+        t.wait('Choose agents')
+        t.press(DOWN * 3 + ' \r', 'Review setup')
         t.press(DOWN * 4 + '\r', 'Cursor IDE settings')
         t.resize(24, 80); leave(t); t.finish()
         assert hashes(native_home) == before
@@ -304,6 +323,25 @@ try:
         t.wait('No changes needed'); t.send('\r'); t.finish()
         assert hashes(native_home) == before
         print('PASS Native setup is deferred until Apply, review rows stay reachable and repeat runs preserve settings')
+
+        # Done confirms explicit choices even when nothing else changes; Escape writes nothing.
+        done_home, done_env = fixture(home.parent / 'done-saves-choices')
+        node_only = home.parent / 'done-node-only'
+        node_only.mkdir()
+        (node_only / 'node').symlink_to(NODE)
+        done_env['PATH'] = f'{node_only}:/usr/bin:/bin'  # Codex desktop app: no codex command
+        subprocess.run([NODE, str(CLI), 'setup', 'codex', '--yes', '--no-skill'], env=done_env,
+                       capture_output=True, check=False)
+        options = done_home / '.config/greatping/setup-options.json'
+        assert json.loads(options.read_text())['codex']['mcp'] is True
+        before = hashes(done_home)
+        t = Terminal(['setup', 'codex', '--no-mcp', '--no-skill'], done_env)
+        t.wait('No changes needed'); t.send('\x1b'); t.finish()
+        assert hashes(done_home) == before
+        t = Terminal(['setup', 'codex', '--no-mcp', '--no-skill'], done_env)
+        t.wait('No changes needed'); t.send('\r'); t.finish()
+        assert json.loads(options.read_text())['codex']['mcp'] is False
+        print('PASS Done saves explicit choices on an unchanged plan; Escape writes nothing')
 
         # Even response headers must not update caches before Apply on a paired computer.
         paired_home, paired_env = fixture(home.parent / 'paired-preview')
@@ -329,6 +367,13 @@ try:
         assert request_log.read_text().splitlines() == ['GET /v1/machine/me']
         assert not (paired_dir / 'alerts.json').exists()
         print('PASS Paired preview and Cancel preserve files and make only one read request, even with settings headers')
+
+        # Unpairing is destructive: Enter keeps the pairing.
+        before = hashes(paired_home)
+        t = Terminal(['logout'], paired_env)
+        t.wait('(y/N)'); t.send('\r'); t.wait('Still paired.'); t.finish()
+        assert hashes(paired_home) == before
+        print('PASS Logout defaults to keeping the pairing')
 
         # A configured plugin can still conflict with direct hooks; never call that ready.
         conflict_home, conflict_env = fixture(home.parent / 'plugin-conflict')
@@ -382,6 +427,39 @@ try:
             config.unlink(missing_ok=True)
         print('PASS Pairing enters the setup plan directly; Ctrl+C propagates 130 and retains pairing')
 
+        # A cache-backed CLI still completes cryptographic pairing, with or
+        # without a terminal, and hands off to a permanent install.
+        cached_dist = home.parent / 'npm-cache/_npx/a1b2c3d4/node_modules/greatping/dist'
+        cached_dist.parent.mkdir(parents=True)
+        cached_dist.symlink_to(CLI.parent, target_is_directory=True)
+        cached_cli = cached_dist / CLI.name
+        for interactive_login in [True, False]:
+            runner_home, runner_env = fixture(home.parent / f'runner-pair-{interactive_login}')
+            runner_env['NODE_OPTIONS'] = onboarding_env['NODE_OPTIONS']
+            previous = hashes(runner_home)
+            if interactive_login:
+                t = Terminal(['login', '--name', 'Runner Mac'], runner_env, cli=cached_cli)
+                t.wait('npm install -g greatping'); t.finish()
+                assert 'Choose agents' not in t.output
+            else:
+                result = subprocess.run([NODE, str(cached_cli), 'login', '--name', 'Runner Mac'],
+                                        env=runner_env, capture_output=True, timeout=10)
+                assert result.returncode == 0 and result.stdout == b'', result.stderr
+                assert b'npm install -g greatping' in result.stderr
+            runner_config = runner_home / '.config/greatping/config.json'
+            assert json.loads(runner_config.read_text())['machineId'] == 'pty-machine'
+            assert (runner_home / '.claude/settings.json').read_text() == '{}\n'
+            assert (runner_home / '.codex/config.toml').read_text() == ''
+            assert not (runner_config.parent / 'installation.json').exists()
+            assert all(hashes(runner_home).get(path) == digest for path, digest in previous.items())
+            before = hashes(runner_home)
+            retry = subprocess.run([NODE, str(cached_cli), 'login'], env=runner_env,
+                                   capture_output=True, timeout=10)
+            assert retry.returncode == 0 and b'already paired' in retry.stderr
+            assert b'npm install -g greatping' in retry.stderr
+            assert hashes(runner_home) == before
+        print('PASS Ephemeral login pairs without setting up agents and keeps pairing on rerun')
+
         # After pairing with already configured hosts, a stale owned skill gets
         # its own update offer. Declining or interrupting preserves it.
         update_home, update_env = fixture(home.parent / 'skill-update-login')
@@ -427,7 +505,7 @@ try:
         t = customize(env, ['setup', 'claude', '--no-skill']); apply(t, DOWN * 2 + ' ' + DOWN + ' ')
         t.finish()
         t = customize(env, ['setup', 'codex', '--no-skill'], scope='codex'); apply(t, ' ' + DOWN + ' ')
-        t.wait('Codex: remove GreatPing tools'); t.finish()
+        t.wait('Codex: remove the GreatPing MCP tools'); t.finish()
         assert not json.loads((home / '.claude/settings.json').read_text()).get('hooks')
         assert skill.exists()
         t = customize(env, ['setup', 'claude', '--no-skill'])

@@ -1,0 +1,199 @@
+{
+  "host": "zcode",
+  "displayName": "ZCode (Z.ai)",
+  "version": "agent CLI 0.18.3 bundled in ZCode desktop 4.1.2 (4.1.2.11125, macOS arm64)",
+  "package": "ZCode-4.1.2-mac-arm64.dmg from cdn-zcode.z.ai (Developer ID: Beijing Knowledge Atlas Technology, team 8A5X4JJ39T); Contents/Resources/glm/zcode.cjs is the agent CLI. npm `zcode` 0.0.1 is an unrelated 2020 squatter. Source: github.com/zai-org/ZCode (Apache-2.0, a4b4445, 2026-11-23); no npm or standalone CLI installer is published (README: build from source)",
+  "installMethod": "mounted the vendor DMG read-only, copied Resources/glm, config, tools to /tmp; ran `node glm/zcode.cjs` with env -i, HOME and ZCODE_BUILTIN_PROVIDER_CONFIG_FILE=<copied config>/provider/zcode-builtin.json",
+  "testedAt": "2026-12-02",
+  "producedBy": "mixed",
+  "platform": "macOS 27.2 arm64, Node 24.22",
+  "config": {
+    "paths": [
+      "~/.zcode/cli/config.json (user, key hooks.events)",
+      "<project>/.zcode/config.json or <project>/zcode.json (workspace, needs Trust)",
+      "<plugin>/hooks/hooks.json (no events level)",
+      "~/.zcode/v2/provider_config.json (models)"
+    ],
+    "format": "JSON: {\"hooks\": {\"enabled\": true, \"timeoutMs\", \"maxOutputBytes\", \"events\": {\"<Event>\": [{\"matcher\", \"hooks\": [{\"type\":\"process\",\"command\",\"args\":[...],\"enabled\",\"timeoutMs\"} | {\"type\":\"command\",\"command\",\"shell\",\"async\",\"timeout\"(s),\"onError\"}]}]}}. STRICT: an unknown event key under hooks.events makes the whole config file fail to load (config_file_invalid: Unrecognized keys), so writing SessionEnd/Notification etc. disables every user hook",
+    "projectFiles": [
+      ".zcode/config.json",
+      "zcode.json",
+      ".claude/settings.json and .agents/settings.json are shown read-only and never executed unless imported (verified: a Stop hook in ~/.claude/settings.json and <project>/.claude/settings.json did not run)"
+    ],
+    "trust": "user config: none; workspace hooks: explicit Trust in Settings → Hooks"
+  },
+  "hooks": {
+    "events": [
+      "SessionStart",
+      "UserPromptSubmit",
+      "PreToolUse",
+      "PermissionRequest",
+      "PostToolUse",
+      "PostToolUseFailure",
+      "Stop"
+    ],
+    "observed": [
+      "SessionStart",
+      "UserPromptSubmit",
+      "PreToolUse",
+      "PostToolUse",
+      "PostToolUseFailure",
+      "Stop"
+    ],
+    "delivery": "sync (process hooks always; command hooks unless async:true); PermissionRequest hooks race the UI dialog",
+    "timeoutDefault": "60000 ms",
+    "timeoutField": "timeoutMs (ms) or timeout (s); timeoutMs wins",
+    "outputSemantics": "empty stdout = no effect; exit 2 = block/deny (Stop: continue); other non-zero = hook failure, onError allow (default) or deny (PreToolUse only). PermissionRequest with empty output returns no decision and the dialog keeps waiting (source: hook-flow.ts), so an observer hook is safe. PreToolUse JSON permissionDecision allow|ask|deny"
+  },
+  "sessionIdField": "session_id and sessionId (sess_<uuid>)",
+  "timestampField": "timestamp (ISO, set when the hook input is built)",
+  "cwdField": "cwd",
+  "envMarkers": [
+    {
+      "name": "ZCODE_SESSION_ID",
+      "valueShape": "sess_<uuid>, equals payload session_id",
+      "inHookEnv": true,
+      "leaksToShellTool": true
+    },
+    {
+      "name": "ZCODE_PROJECT_DIR",
+      "valueShape": "workspace root",
+      "inHookEnv": true,
+      "leaksToShellTool": true
+    },
+    {
+      "name": "CLAUDE_SESSION_ID",
+      "valueShape": "sess_<uuid> (ZCode session id)",
+      "inHookEnv": true,
+      "leaksToShellTool": true
+    },
+    {
+      "name": "CLAUDE_CODE_SESSION_ID",
+      "valueShape": "sess_<uuid> (ZCode session id)",
+      "inHookEnv": true,
+      "leaksToShellTool": true
+    },
+    {
+      "name": "CLAUDE_PROJECT_DIR",
+      "valueShape": "workspace root",
+      "inHookEnv": true,
+      "leaksToShellTool": true
+    },
+    {
+      "name": "ZCODE_RUNTIME_ENV",
+      "valueShape": "production",
+      "inHookEnv": true,
+      "leaksToShellTool": true
+    },
+    {
+      "name": "ZCODE_PERSONAL_PROVIDER_CONFIG_FILE / ZCODE_BUILTIN_PROVIDER_CONFIG_FILE / ZCODE_BUILTIN_PROVIDER_BUNDLED_CONFIG_FILE",
+      "valueShape": "paths",
+      "inHookEnv": true,
+      "leaksToShellTool": true
+    },
+    {
+      "name": "ZCODE_PLUGIN_ROOT, ZCODE_PLUGIN_DATA, ZCODE_PLUGIN_ID, ZCODE_PLUGIN_NAME, CLAUDE_PLUGIN_ROOT, CLAUDE_PLUGIN_DATA",
+      "valueShape": "plugin hooks only (source)",
+      "inHookEnv": true,
+      "leaksToShellTool": false
+    }
+  ],
+  "events": [
+    {
+      "file": "01-p-finished-SessionStart.json",
+      "event": "SessionStart",
+      "scenario": "p-finished",
+      "sequence": 1,
+      "notes": "zcode -p (headless, default mode yolo); source startup"
+    },
+    {
+      "file": "02-p-finished-UserPromptSubmit.json",
+      "event": "UserPromptSubmit",
+      "scenario": "p-finished",
+      "sequence": 2,
+      "notes": ""
+    },
+    {
+      "file": "03-p-finished-Stop.json",
+      "event": "Stop",
+      "scenario": "p-finished",
+      "sequence": 3,
+      "notes": "finished turn; last_assistant_message plus ZCode responseText/responsePreview/toolCallCount"
+    },
+    {
+      "file": "04-shell-yolo-PreToolUse-Bash.json",
+      "event": "PreToolUse",
+      "scenario": "shell-yolo",
+      "sequence": 4,
+      "notes": "yolo: no permission request"
+    },
+    {
+      "file": "05-shell-yolo-PostToolUse-Bash.json",
+      "event": "PostToolUse",
+      "scenario": "shell-yolo",
+      "sequence": 5,
+      "notes": "tool_response is the structured Bash result"
+    },
+    {
+      "file": "06-permission-headless-denied-PreToolUse-Bash.json",
+      "event": "PreToolUse",
+      "scenario": "permission-headless-denied",
+      "sequence": 6,
+      "notes": "build mode in -p: no responder, denied without PermissionRequest; no PostToolUse(Failure); Stop follows"
+    },
+    {
+      "file": "07-permission-headless-denied-Stop.json",
+      "event": "Stop",
+      "scenario": "permission-headless-denied",
+      "sequence": 7,
+      "notes": ""
+    },
+    {
+      "file": "08-tool-failure-PostToolUseFailure-Bash.json",
+      "event": "PostToolUseFailure",
+      "scenario": "tool-failure",
+      "sequence": 8,
+      "notes": "Bash exit 3"
+    },
+    {
+      "file": "09-question-headless-PreToolUse-AskUserQuestion.json",
+      "event": "PreToolUse",
+      "scenario": "question-headless",
+      "sequence": 9,
+      "notes": "AskUserQuestion opens with PreToolUse; -p refuses it (\"requested permissions\") and Stop follows"
+    },
+    {
+      "file": "10-question-headless-Stop.json",
+      "event": "Stop",
+      "scenario": "question-headless",
+      "sequence": 10,
+      "notes": ""
+    },
+    {
+      "file": "11-permission-source-extract-PermissionRequest-Bash.json",
+      "event": "PermissionRequest",
+      "scenario": "permission-source-extract",
+      "sequence": 11,
+      "notes": "SOURCE-EXTRACTED, not captured: the bundled CLI has no TUI and -p never asks; fields per core/src/tool/executor/hook-flow.ts + hooks/configured-runner-input.ts (zai-org/ZCode a4b4445). riskLevel/sideEffectScope values are illustrative"
+    }
+  ],
+  "closings": {
+    "permission": "not captured (bundled CLI has no TUI; -p never asks). Source: PermissionRequest only on the ask path, raced against the UI dialog; approved -> PostToolUse or PostToolUseFailure; denied -> no tool event, next PreToolUse or Stop",
+    "question": "AskUserQuestion: PreToolUse opens; answer -> PostToolUse AskUserQuestion (not captured); headless refusal -> Stop",
+    "finished": "Stop",
+    "error": "none: an API 400/500 ends the turn with no hook at all (no Stop)",
+    "interrupt": "none: SIGINT cancels the turn (\"Turn was cancelled\") with no hook",
+    "sessionEnd": "no SessionEnd event exists; SIGTERM fires nothing"
+  },
+  "gaps": [
+    "PermissionRequest payload is source-extracted, not captured (needs the desktop app or the app-server NDJSON protocol)",
+    "Question answer/cancel closings not captured",
+    "No error, interrupt or session end event: an alert left open by an API error or Esc closes only with the next UserPromptSubmit/SessionStart"
+  ],
+  "notes": [
+    "Every payload carries both ZCode camelCase fields (hookEventName, sessionId, turnId, traceId, mode, toolCallId, toolInput, toolName, timestamp) and Claude snake_case aliases",
+    "transcript_path is a temp file deleted after the hook",
+    "Attribution: ZCODE_* leak into the Bash tool, so a real claude started inside ZCode sees them; inside a ZCode hook ZCODE_SESSION_ID equals the payload session_id, inside a nested claude hook it does not. The payload itself (hookEventName + turnId + sess_ ids) identifies ZCode",
+    "ZCode also sets CLAUDE_SESSION_ID/CLAUDE_CODE_SESSION_ID/CLAUDE_PROJECT_DIR to its own values in hooks and in the shell tool"
+  ]
+}

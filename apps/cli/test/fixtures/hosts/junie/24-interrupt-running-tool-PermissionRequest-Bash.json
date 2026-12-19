@@ -1,0 +1,12 @@
+{
+  "hook_event_name": "PermissionRequest",
+  "session_id": "session-260101-000000-0006",
+  "cwd": "<path>",
+  "project_path": "<path>",
+  "tool_name": "Bash",
+  "tool_input": {
+    "type": "com.intellij.ml.llm.matterhorn.HumanInLoopAction.TerminalAction",
+    "command": "<value>"
+  },
+  "permission_reason": "bash_command"
+}

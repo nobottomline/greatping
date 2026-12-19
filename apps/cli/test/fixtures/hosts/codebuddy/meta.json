@@ -1,0 +1,469 @@
+{
+  "host": "codebuddy",
+  "displayName": "CodeBuddy Code",
+  "version": "2.188.1",
+  "package": "@tencent-ai/codebuddy-code",
+  "installMethod": "npm install --prefix <tmp> @tencent-ai/codebuddy-code@2.188.1 --ignore-scripts (no install script needed; binary is the bundled dist/codebuddy.js run by bin/codebuddy under node)",
+  "testedAt": "2026-12-02",
+  "producedBy": "real-run",
+  "platform": "darwin-arm64, node 24.22.3",
+  "runWithoutAccount": "yes: ~/.codebuddy/models.json custom model (OpenAI chat completions url + apiKey), --model custom-local:<id>. -p needs nothing else; the TUI shows a login picker unless CODEBUDDY_API_KEY is set (any value; a Notification auth_success \"anonymous_<key>\" fires).",
+  "config": {
+    "paths": [
+      "~/.codebuddy/settings.json",
+      "<project>/.codebuddy/settings.json",
+      "<project>/.codebuddy/settings.local.json",
+      "enterprise policy bundle"
+    ],
+    "format": "JSON, Claude Code hooks schema: hooks.<Event>[] = { matcher?, hooks: [{ type: \"command\", command, timeout?(s), async?, asyncRewake?, once?, if?, statusMessage?, shell?, allowedEnvVars? }] }; scopes merge, identical commands are deduplicated, matching hooks run in parallel",
+    "configDirOverride": "CODEBUDDY_CONFIG_DIR replaces ~/.codebuddy (models.json read from it; settings assumed); WorkBuddy-branded builds use ~/.workbuddy and an env prefix alias (bin/branded-env-prefix.cjs, customization.json)",
+    "projectFiles": [
+      ".codebuddy/settings.json",
+      ".codebuddy/settings.local.json",
+      ".codebuddy/models.json"
+    ],
+    "trust": "TUI asks \"Do you trust the files in this folder?\" and records settings.trustedDirectories (or trustAll). Before trust only user-level Notification(auth_success) fired; Setup/SessionStart and later hooks run after trust. -p runs hooks in an untrusted folder.",
+    "importsClaudeSettings": false
+  },
+  "hooks": {
+    "events": [
+      "PreToolUse",
+      "PostToolUse",
+      "PostToolUseFailure",
+      "PostToolBatch",
+      "Notification",
+      "UserPromptSubmit",
+      "UserPromptExpansion",
+      "SessionStart",
+      "SessionEnd",
+      "Stop",
+      "StopFailure",
+      "SubagentStart",
+      "SubagentStop",
+      "PreCompact",
+      "PostCompact",
+      "PreModelSwitch",
+      "PostModelSwitch",
+      "PermissionRequest",
+      "PermissionDenied",
+      "Setup",
+      "TeammateIdle",
+      "TaskCreated",
+      "TaskCompleted",
+      "Elicitation",
+      "ElicitationResult",
+      "ConfigChange",
+      "WorktreeCreate",
+      "WorktreeRemove",
+      "InstructionsLoaded",
+      "CwdChanged",
+      "FileChanged",
+      "DirectoryAdded",
+      "MessageDisplay"
+    ],
+    "documented": [
+      "PreToolUse",
+      "PostToolUse",
+      "Notification",
+      "UserPromptSubmit",
+      "Stop",
+      "SubagentStop",
+      "PreCompact",
+      "PostCompact",
+      "SessionStart",
+      "SessionEnd"
+    ],
+    "observed": [
+      "UserPromptSubmit",
+      "Setup",
+      "SessionStart",
+      "Stop",
+      "PermissionDenied",
+      "ConfigChange",
+      "Notification",
+      "PreToolUse",
+      "PermissionRequest",
+      "PostToolUse",
+      "SessionEnd"
+    ],
+    "delivery": "sync",
+    "deliveryNotes": "executeHooks is awaited; per-hook config `async: true` and hook stdout `{\"async\":true,\"asyncTimeout\":ms}` detach the hook (Claude-compatible). Hooks run through $SHELL (CODEBUDDY_CODE_SHELL overrides).",
+    "timeoutDefault": "60 s",
+    "timeoutField": "timeout (seconds, per hook)",
+    "outputSemantics": "Claude Code compatible: exit 2 blocks (PreToolUse/UserPromptSubmit/Stop), JSON hookSpecificOutput.permissionDecision for PreToolUse/PermissionRequest; UserPromptSubmit/SessionStart stdout is added to context. A logger that prints nothing changes nothing."
+  },
+  "sessionIdField": "session_id (UUIDv7-shaped, e.g. 01a238b6-c2ac-728a-...; equal to env CODEBUDDY_SESSION_ID and CLAUDE_SESSION_ID). ConfigChange and the startup auth_success Notification have no session_id.",
+  "turnIdField": "generation_id (32 hex, shared by UserPromptSubmit..Stop of one turn; absent on Setup in -p)",
+  "toolCallIdField": "tool_use_id (== call_id)",
+  "timestampField": null,
+  "cwdField": "cwd (absent on SessionStart)",
+  "payloadMarkers": {
+    "client": "\"CLI\" on every event",
+    "version": "host version string on every event",
+    "model": "model id on every event"
+  },
+  "envMarkers": [
+    {
+      "name": "CLIENT_INFO_PRODUCT_VERSION",
+      "valueShape": "host version, e.g. 2.188.1 (set by bin/codebuddy into its own process env)",
+      "inHookEnv": true,
+      "leaksToShellTool": false
+    },
+    {
+      "name": "SERVER__PORT",
+      "valueShape": "local web UI port; TUI only",
+      "inHookEnv": "TUI only",
+      "leaksToShellTool": false
+    },
+    {
+      "name": "CODEBUDDY_SESSION_ID",
+      "valueShape": "session id",
+      "inHookEnv": true,
+      "leaksToShellTool": true
+    },
+    {
+      "name": "CODEBUDDY_PROJECT_DIR",
+      "valueShape": "absolute project root",
+      "inHookEnv": true,
+      "leaksToShellTool": true
+    },
+    {
+      "name": "CLAUDE_SESSION_ID",
+      "valueShape": "same session id (Claude compatibility)",
+      "inHookEnv": true,
+      "leaksToShellTool": true
+    },
+    {
+      "name": "CLAUDE_PROJECT_DIR",
+      "valueShape": "absolute project root (Claude compatibility)",
+      "inHookEnv": true,
+      "leaksToShellTool": true
+    },
+    {
+      "name": "CODEBUDDY_CONVERSATION_REQUEST_ID",
+      "valueShape": "32 hex turn id",
+      "inHookEnv": true,
+      "leaksToShellTool": true
+    },
+    {
+      "name": "CODEBUDDY_CONVERSATION_MESSAGE_ID",
+      "valueShape": "32 hex",
+      "inHookEnv": "from the first model response on",
+      "leaksToShellTool": true
+    },
+    {
+      "name": "CODEBUDDY_ROOT_REQUEST_ID",
+      "valueShape": "32 hex",
+      "inHookEnv": "from the first model response on",
+      "leaksToShellTool": true
+    },
+    {
+      "name": "CODEBUDDY_SERVICE_PROXY_URL",
+      "valueShape": "http://127.0.0.1:<port>/internal/hooks/services/invoke",
+      "inHookEnv": true,
+      "leaksToShellTool": true
+    },
+    {
+      "name": "BAGGAGE",
+      "valueShape": "codebuddy.session_id=...,codebuddy.conversation_request_id=...",
+      "inHookEnv": true,
+      "leaksToShellTool": true
+    },
+    {
+      "name": "TRACEPARENT",
+      "valueShape": "W3C trace context; TUI",
+      "inHookEnv": "TUI",
+      "leaksToShellTool": true
+    },
+    {
+      "name": "NODE_OPTIONS",
+      "valueShape": "empty string (host clears it)",
+      "inHookEnv": true,
+      "leaksToShellTool": true
+    },
+    {
+      "name": "CODEBUDDY_CURRENT_MODEL_ID / CODEBUDDY_ARTIFACTS / CODEBUDDY_SAFE_DELETE_*",
+      "valueShape": "shell tool only",
+      "inHookEnv": false,
+      "leaksToShellTool": true
+    }
+  ],
+  "events": [
+    {
+      "file": "01-print-finished-UserPromptSubmit.json",
+      "event": "UserPromptSubmit",
+      "scenario": "print-finished",
+      "sequence": 1,
+      "notes": "codebuddy -p: UserPromptSubmit fires before Setup/SessionStart in -p"
+    },
+    {
+      "file": "02-print-finished-Setup.json",
+      "event": "Setup",
+      "scenario": "print-finished",
+      "sequence": 2,
+      "notes": "trigger init"
+    },
+    {
+      "file": "03-print-finished-SessionStart.json",
+      "event": "SessionStart",
+      "scenario": "print-finished",
+      "sequence": 3,
+      "notes": "no cwd field on SessionStart"
+    },
+    {
+      "file": "04-print-finished-Stop.json",
+      "event": "Stop",
+      "scenario": "print-finished",
+      "sequence": 4,
+      "notes": "stop_reason completed; -p fires no SessionEnd"
+    },
+    {
+      "file": "05-print-permission-auto-denied-PermissionDenied.json",
+      "event": "PermissionDenied",
+      "scenario": "print-permission-auto-denied",
+      "sequence": 5,
+      "notes": "-p without -y: tool needing approval is denied without PermissionRequest; PermissionDenied carries the denial text in reason"
+    },
+    {
+      "file": "06-print-permission-auto-denied-Stop.json",
+      "event": "Stop",
+      "scenario": "print-permission-auto-denied",
+      "sequence": 6,
+      "notes": "turn continues and ends normally"
+    },
+    {
+      "file": "07-print-api-error-400-Stop.json",
+      "event": "Stop",
+      "scenario": "print-api-error-400",
+      "sequence": 7,
+      "notes": "HTTP 400 from model: Stop with stop_reason failed; StopFailure does not fire; exit code 0"
+    },
+    {
+      "file": "08-print-api-error-500-Stop.json",
+      "event": "Stop",
+      "scenario": "print-api-error-500",
+      "sequence": 8,
+      "notes": "HTTP 500: 9 retries over ~130 s, then Stop with stop_reason failed"
+    },
+    {
+      "file": "09-tui-startup-ConfigChange.json",
+      "event": "ConfigChange",
+      "scenario": "tui-startup",
+      "sequence": 9,
+      "notes": "ConfigChange on startup for user settings; no session_id"
+    },
+    {
+      "file": "10-tui-startup-Notification.json",
+      "event": "Notification",
+      "scenario": "tui-startup",
+      "sequence": 10,
+      "notes": "auth_success Notification before the session exists (no session_id) with CODEBUDDY_API_KEY set"
+    },
+    {
+      "file": "11-tui-permission-approved-Setup.json",
+      "event": "Setup",
+      "scenario": "tui-permission-approved",
+      "sequence": 11,
+      "notes": ""
+    },
+    {
+      "file": "12-tui-permission-approved-SessionStart.json",
+      "event": "SessionStart",
+      "scenario": "tui-permission-approved",
+      "sequence": 12,
+      "notes": ""
+    },
+    {
+      "file": "13-tui-permission-approved-UserPromptSubmit.json",
+      "event": "UserPromptSubmit",
+      "scenario": "tui-permission-approved",
+      "sequence": 13,
+      "notes": ""
+    },
+    {
+      "file": "14-tui-permission-approved-PreToolUse.json",
+      "event": "PreToolUse",
+      "scenario": "tui-permission-approved",
+      "sequence": 14,
+      "notes": "PreToolUse fires before the dialog"
+    },
+    {
+      "file": "15-tui-permission-approved-PermissionRequest.json",
+      "event": "PermissionRequest",
+      "scenario": "tui-permission-approved",
+      "sequence": 15,
+      "notes": "PermissionRequest: fires only when a dialog is shown"
+    },
+    {
+      "file": "16-tui-permission-approved-Notification.json",
+      "event": "Notification",
+      "scenario": "tui-permission-approved",
+      "sequence": 16,
+      "notes": "Notification permission_prompt ~250 ms after PermissionRequest"
+    },
+    {
+      "file": "17-tui-permission-approved-PostToolUse.json",
+      "event": "PostToolUse",
+      "scenario": "tui-permission-approved",
+      "sequence": 17,
+      "notes": "first event after approval: PostToolUse when the tool finishes (no event at approval time)"
+    },
+    {
+      "file": "18-tui-permission-approved-Stop.json",
+      "event": "Stop",
+      "scenario": "tui-permission-approved",
+      "sequence": 18,
+      "notes": ""
+    },
+    {
+      "file": "19-tui-session-end-SessionEnd.json",
+      "event": "SessionEnd",
+      "scenario": "tui-session-end",
+      "sequence": 19,
+      "notes": "SessionEnd reason prompt_input_exit after /exit"
+    },
+    {
+      "file": "20-tui-permission-denied-PermissionRequest.json",
+      "event": "PermissionRequest",
+      "scenario": "tui-permission-denied",
+      "sequence": 20,
+      "notes": "denied with option 3 and with Esc: no event at all follows (no PermissionDenied, no PostToolUseFailure, no Stop)"
+    },
+    {
+      "file": "21-tui-permission-denied-Notification.json",
+      "event": "Notification",
+      "scenario": "tui-permission-denied",
+      "sequence": 21,
+      "notes": ""
+    },
+    {
+      "file": "22-tui-permission-denied-UserPromptSubmit.json",
+      "event": "UserPromptSubmit",
+      "scenario": "tui-permission-denied",
+      "sequence": 22,
+      "notes": "the next UserPromptSubmit is the first event after a denial"
+    },
+    {
+      "file": "23-tui-interrupt-esc-Stop.json",
+      "event": "Stop",
+      "scenario": "tui-interrupt-esc",
+      "sequence": 23,
+      "notes": "Esc during streaming: Stop with stop_reason cancelled"
+    },
+    {
+      "file": "24-tui-question-answered-Notification.json",
+      "event": "Notification",
+      "scenario": "tui-question-answered",
+      "sequence": 24,
+      "notes": "AskUserQuestion opens with Notification permission_prompt only: no PreToolUse, no PermissionRequest"
+    },
+    {
+      "file": "25-tui-question-answered-PreToolUse.json",
+      "event": "PreToolUse",
+      "scenario": "tui-question-answered",
+      "sequence": 25,
+      "notes": "PreToolUse for AskUserQuestion fires only after the user submits the answer"
+    },
+    {
+      "file": "26-tui-question-answered-PostToolUse.json",
+      "event": "PostToolUse",
+      "scenario": "tui-question-answered",
+      "sequence": 26,
+      "notes": "PostToolUse right after; tool_response is a string summary of the answer"
+    },
+    {
+      "file": "27-tui-question-answered-Stop.json",
+      "event": "Stop",
+      "scenario": "tui-question-answered",
+      "sequence": 27,
+      "notes": ""
+    },
+    {
+      "file": "28-tui-question-via-defer-PermissionRequest.json",
+      "event": "PermissionRequest",
+      "scenario": "tui-question-via-defer",
+      "sequence": 28,
+      "notes": "AskUserQuestion called through DeferExecuteTool: PermissionRequest with the inner tool name, Notification names DeferExecuteTool"
+    },
+    {
+      "file": "29-tui-question-via-defer-Notification.json",
+      "event": "Notification",
+      "scenario": "tui-question-via-defer",
+      "sequence": 29,
+      "notes": ""
+    },
+    {
+      "file": "30-tui-mcp-tool-approved-PreToolUse.json",
+      "event": "PreToolUse",
+      "scenario": "tui-mcp-tool-approved",
+      "sequence": 30,
+      "notes": "MCP tool (deferred, via ToolSearch): PreToolUse before dialog"
+    },
+    {
+      "file": "31-tui-mcp-tool-approved-PermissionRequest.json",
+      "event": "PermissionRequest",
+      "scenario": "tui-mcp-tool-approved",
+      "sequence": 31,
+      "notes": ""
+    },
+    {
+      "file": "32-tui-mcp-tool-approved-Notification.json",
+      "event": "Notification",
+      "scenario": "tui-mcp-tool-approved",
+      "sequence": 32,
+      "notes": ""
+    },
+    {
+      "file": "33-tui-mcp-tool-approved-PreToolUse.json",
+      "event": "PreToolUse",
+      "scenario": "tui-mcp-tool-approved",
+      "sequence": 33,
+      "notes": "second PreToolUse for the same tool_use_id right after approval (deferred/MCP tools only)"
+    },
+    {
+      "file": "34-tui-mcp-tool-approved-PostToolUse.json",
+      "event": "PostToolUse",
+      "scenario": "tui-mcp-tool-approved",
+      "sequence": 34,
+      "notes": "MCP elicitation/create answered -32601 by the client (no elicitation capability)"
+    },
+    {
+      "file": "35-tui-mcp-tool-approved-PostToolUse.json",
+      "event": "PostToolUse",
+      "scenario": "tui-mcp-tool-approved",
+      "sequence": 35,
+      "notes": "outer DeferExecuteTool PostToolUse also fires"
+    },
+    {
+      "file": "36-tui-idle-Notification.json",
+      "event": "Notification",
+      "scenario": "tui-idle",
+      "sequence": 36,
+      "notes": "idle_prompt 60 s after Stop"
+    }
+  ],
+  "closings": {
+    "permission": "approved: no event at approval; PostToolUse when the tool finishes (measured: a 6 s command closed 6 s after approval). Deferred/MCP tools (via ToolSearch/DeferExecuteTool): a second PreToolUse with the same tool_use_id fires right after approval. denied (option 3 or Esc): NO event; the turn stops silently; next UserPromptSubmit or SessionEnd. Ctrl-C does nothing on an open dialog. -p auto-deny: PermissionDenied (no PermissionRequest).",
+    "question": "AskUserQuestion (deferred tool; ToolSearch first): opens with Notification permission_prompt only (\"needs your permission to use AskUserQuestion\"), no PreToolUse/PermissionRequest. Answered: PreToolUse(AskUserQuestion) then PostToolUse at submit, then Stop. Cancelled (Esc): no event; next UserPromptSubmit or SessionEnd. Through DeferExecuteTool: PreToolUse+PermissionRequest(tool_name AskUserQuestion) for the generic confirm.",
+    "elicitation": "not supported by the CLI client in 2.188.1: initialize declares capabilities {} and elicitation/create is answered -32601 Method not found; no Elicitation/ElicitationResult or elicitation_dialog observed (docs: \"not yet supported\").",
+    "finished": "Stop stop_reason \"completed\" (main agent only; subagents use SubagentStop)",
+    "error": "Stop stop_reason \"failed\" with last_assistant_message = error text (HTTP 400 at once; HTTP 500 after ~9 retries / ~130 s). StopFailure fires only when a Stop hook itself throws, never for a model/API error.",
+    "interrupt": "Esc during streaming: Stop stop_reason \"cancelled\", last_assistant_message \"Interrupted by user\". Ctrl-C during streaming did nothing in the TUI.",
+    "sessionEnd": "/exit: SessionEnd reason prompt_input_exit. SIGTERM: no SessionEnd. -p: no SessionEnd.",
+    "idle": "Notification idle_prompt (\"CodeBuddy is waiting for your input\") 60 s after Stop at an idle prompt; not while a permission dialog waits."
+  },
+  "gaps": [
+    "No event when the user approves a built-in tool (only PostToolUse at tool end), so long-running approved commands keep a permission alert open until they finish",
+    "No event at all for a denial or a cancelled question in the TUI",
+    "MCP elicitation not supported by the CLI client",
+    "Ctrl-C double-press exit not captured (input had a suggestion prefilled); headless SDK/ACP/--serve modes not run",
+    "Subagent, compaction, worktree, task and model-switch events not driven"
+  ],
+  "notes": [
+    "Does not read ~/.claude/settings.json hooks (a claude-import logger never fired in any run)",
+    "Every hook payload carries client \"CLI\", version and model; CLIENT_INFO_PRODUCT_VERSION is in hook env but stripped from the shell tool env",
+    "In -p, UserPromptSubmit fires before Setup and SessionStart; in the TUI the order is Setup, SessionStart, then UserPromptSubmit per turn",
+    "Notification permission_prompt follows PermissionRequest by ~250 ms; PermissionRequest only when a dialog is shown (not for --allowedTools, bypass, or -p)",
+    "The first -p runs went without the closed proxy; no credentials existed, but the host may have fetched public product config"
+  ]
+}

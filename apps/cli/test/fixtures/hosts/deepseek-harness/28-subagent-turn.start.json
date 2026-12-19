@@ -1,0 +1,15 @@
+{
+  "listener": "session/event",
+  "session": {
+    "$live": "Session",
+    "id": "sdk-session-8"
+  },
+  "event": {
+    "type": "turn/start",
+    "seq": 25,
+    "time": 1767225615674,
+    "data": {
+      "turn": 2
+    }
+  }
+}

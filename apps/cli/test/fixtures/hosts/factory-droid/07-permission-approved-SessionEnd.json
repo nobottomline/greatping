@@ -1,0 +1,11 @@
+{
+  "session_id": "00000000-0000-4000-8000-000000000001",
+  "transcript_path": "<path>",
+  "cwd": "<path>",
+  "permission_mode": "off",
+  "hook_event_name": "SessionEnd",
+  "message_id": "00000000-0000-4000-8000-000000000003",
+  "reason": "other",
+  "session_duration_ms": 8929.922119140625,
+  "message_count": 12
+}

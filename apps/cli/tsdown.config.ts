@@ -19,6 +19,8 @@ export default defineConfig({
   // Scripted setup installs the bundled skill offline.
   copy: [
     { from: '../../plugins/cursor/greatping', to: 'dist/adapters/cursor' },
+    { from: '../../plugins/deepseek-harness/greatping', to: 'dist/adapters/deepseek-harness' },
+    { from: '../../plugins/kilo/greatping', to: 'dist/adapters/kilo' },
     { from: '../../skills/greatping/SKILL.md', to: 'dist' },
     { from: '../../plugins/opencode/greatping', to: 'dist/adapters/opencode' },
     { from: '../../plugins/pi/greatping', to: 'dist/adapters/pi' },

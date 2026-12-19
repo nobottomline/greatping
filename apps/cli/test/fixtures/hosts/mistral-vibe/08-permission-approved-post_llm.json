@@ -1,0 +1,20 @@
+{
+  "session_id": "00000000-0000-4000-8000-000000000001",
+  "transcript_path": "<path>",
+  "cwd": "<path>",
+  "parent_session_id": null,
+  "hook_event_name": "post_llm",
+  "agent_name": "default",
+  "turn_id": "turn-fixture2",
+  "response_text": "<text>",
+  "tool_calls": [],
+  "finish_reason": "stop",
+  "usage": {
+    "input_tokens": 10,
+    "output_tokens": 5,
+    "total_tokens": 15,
+    "cached_input_tokens": 0,
+    "cache_write_tokens": 0,
+    "reasoning_tokens": 0
+  }
+}

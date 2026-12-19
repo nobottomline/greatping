@@ -1,0 +1,290 @@
+{
+  "host": "crush",
+  "displayName": "Charm Crush",
+  "version": "0.104.0",
+  "package": "npm @charmland/crush@0.104.0 (github.com/charmbracelet/crush); Go binary",
+  "installMethod": "npm install --prefix (postinstall blocked by npm 11, so the release tarball named in package.json 'archives' was downloaded from GitHub releases and its sha256 checked against package.json before use)",
+  "testedAt": "2026-12-02",
+  "producedBy": "real-run",
+  "platform": "darwin arm64, TUI through a pty (pyte) and `crush run`",
+  "config": {
+    "paths": [
+      "./.crushrc",
+      "./crushrc",
+      "$XDG_CONFIG_HOME/crush/crushrc (default ~/.config/crush/crushrc; CRUSH_GLOBAL_CONFIG overrides)",
+      "deprecated JSON: crush.json `hooks.<Event>` arrays"
+    ],
+    "format": "crushrc = Bash with Crush builtins; one `hook add <Event> --name <n> --matcher <regex> --command <cmd> --timeout <s>` line per hook. Legacy JSON: {\"hooks\": {\"<Event>\": [{name, matcher, command, timeout}]}} (flat, not Claude's nested groups).",
+    "projectFiles": [".crushrc", "crushrc"],
+    "trust": "none: crushrc and crush.json are trusted code (crushrc runs in a full shell)",
+    "providerWithoutAccount": "provider add <id> --type completions --base-url http://127.0.0.1:<port>/v1 --api-key x; model add <id>/<model>; select with -m in `crush run`, the TUI picks it as the only model"
+  },
+  "hooks": {
+    "events": [
+      "PreToolUse",
+      "PostToolUse",
+      "PostToolUseFailure",
+      "PermissionRequest",
+      "PermissionResult",
+      "SessionStart",
+      "SessionEnd",
+      "TurnStart",
+      "TurnEnd",
+      "StopFailure",
+      "Interrupt",
+      "PreCompact",
+      "PostCompact"
+    ],
+    "observed": [
+      "PreToolUse",
+      "PostToolUse",
+      "PostToolUseFailure",
+      "PermissionRequest",
+      "PermissionResult",
+      "SessionStart",
+      "SessionEnd",
+      "TurnStart",
+      "TurnEnd",
+      "StopFailure",
+      "Interrupt"
+    ],
+    "delivery": "sync",
+    "deliveryDetail": "all matching hooks of an event run in parallel, results composed in config order; run in Crush's embedded POSIX shell (mvdan.cc/sh), shebang scripts via exec. SessionEnd shares a 2 s budget. Whether the agent waits for observe-only events was not measured.",
+    "timeoutDefault": 30,
+    "timeoutField": "--timeout / timeout (seconds); on timeout the context is cancelled, ~1 s grace, then the hook is abandoned as 'no opinion'",
+    "outputSemantics": "Claude-compatible: exit 0 applies stdout JSON, exit 2 blocks with stderr, other codes non-blocking; observe events (PermissionRequest/Result, Session*, Turn*, StopFailure, Interrupt, PostCompact) ignore output. Exit 49 / halt ends the turn. Print nothing."
+  },
+  "sessionIdField": "session_id (UUID; also env CRUSH_SESSION_ID)",
+  "timestampField": null,
+  "cwdField": "cwd",
+  "eventNameFields": ["event", "hook_event_name (same value)"],
+  "toolCallIdField": "tool_use_id (on all tool and permission events)",
+  "envMarkers": [
+    {
+      "name": "CRUSH_EVENT",
+      "valueShape": "event name",
+      "inHookEnv": true,
+      "leaksToShellTool": false
+    },
+    {
+      "name": "CRUSH_SESSION_ID",
+      "valueShape": "UUID",
+      "inHookEnv": true,
+      "leaksToShellTool": false
+    },
+    {
+      "name": "CRUSH_CWD / CRUSH_PROJECT_DIR",
+      "valueShape": "path",
+      "inHookEnv": true,
+      "leaksToShellTool": false
+    },
+    {
+      "name": "CLAUDE_PROJECT_DIR",
+      "valueShape": "path (= CRUSH_PROJECT_DIR)",
+      "inHookEnv": true,
+      "leaksToShellTool": false
+    },
+    {
+      "name": "CRUSH_TOOL_NAME / CRUSH_TOOL_INPUT_COMMAND / CRUSH_TOOL_INPUT_FILE_PATH",
+      "valueShape": "tool events only",
+      "inHookEnv": true,
+      "leaksToShellTool": false
+    },
+    {
+      "name": "CRUSH",
+      "valueShape": "1",
+      "inHookEnv": true,
+      "leaksToShellTool": true
+    },
+    {
+      "name": "AGENT / AI_AGENT",
+      "valueShape": "crush",
+      "inHookEnv": true,
+      "leaksToShellTool": true
+    },
+    {
+      "name": "CRUSH_PINENTRY_SOCK / CRUSH_SSH_SOCK / SSH_ASKPASS / GIT_CONFIG_*",
+      "valueShape": "TUI only",
+      "inHookEnv": true,
+      "leaksToShellTool": true
+    }
+  ],
+  "events": [
+    {
+      "file": "01-tui-startup-SessionStart.json",
+      "event": "SessionStart",
+      "scenario": "tui-startup",
+      "sequence": 1
+    },
+    {
+      "file": "02-permission-approved-TurnStart.json",
+      "event": "TurnStart",
+      "scenario": "permission-approved",
+      "sequence": 2
+    },
+    {
+      "file": "03-permission-approved-PreToolUse.json",
+      "event": "PreToolUse",
+      "scenario": "permission-approved",
+      "sequence": 3,
+      "notes": "fires for every tool call, before any prompt"
+    },
+    {
+      "file": "04-permission-approved-PermissionRequest.json",
+      "event": "PermissionRequest",
+      "scenario": "permission-approved",
+      "sequence": 4,
+      "notes": "only when the prompt is shown"
+    },
+    {
+      "file": "05-permission-approved-PermissionResult.json",
+      "event": "PermissionResult",
+      "scenario": "permission-approved",
+      "sequence": 5,
+      "notes": "decision granted at the moment of approval, 6 s before PostToolUse of a slow command"
+    },
+    {
+      "file": "06-permission-approved-PostToolUse.json",
+      "event": "PostToolUse",
+      "scenario": "permission-approved",
+      "sequence": 6
+    },
+    {
+      "file": "07-permission-approved-TurnEnd.json",
+      "event": "TurnEnd",
+      "scenario": "permission-approved",
+      "sequence": 7
+    },
+    {
+      "file": "08-permission-denied-PermissionRequest.json",
+      "event": "PermissionRequest",
+      "scenario": "permission-denied",
+      "sequence": 8
+    },
+    {
+      "file": "09-permission-denied-PostToolUseFailure.json",
+      "event": "PostToolUseFailure",
+      "scenario": "permission-denied",
+      "sequence": 9,
+      "notes": "error 'User denied permission'; 2 ms before PermissionResult"
+    },
+    {
+      "file": "10-permission-denied-PermissionResult.json",
+      "event": "PermissionResult",
+      "scenario": "permission-denied",
+      "sequence": 10,
+      "notes": "decision denied"
+    },
+    {
+      "file": "11-permission-denied-TurnEnd.json",
+      "event": "TurnEnd",
+      "scenario": "permission-denied",
+      "sequence": 11,
+      "notes": "a denial ends the turn: last_assistant_message empty"
+    },
+    {
+      "file": "12-permission-esc-PermissionResult.json",
+      "event": "PermissionResult",
+      "scenario": "permission-esc",
+      "sequence": 12,
+      "notes": "Esc at the prompt = denied"
+    },
+    {
+      "file": "13-question-answered-PreToolUse.json",
+      "event": "PreToolUse",
+      "scenario": "question-answered",
+      "sequence": 13,
+      "notes": "question tool: no PermissionRequest or notification; PreToolUse is the only opening signal"
+    },
+    {
+      "file": "14-question-answered-PostToolUse.json",
+      "event": "PostToolUse",
+      "scenario": "question-answered",
+      "sequence": 14
+    },
+    {
+      "file": "15-question-cancelled-PostToolUseFailure.json",
+      "event": "PostToolUseFailure",
+      "scenario": "question-cancelled",
+      "sequence": 15,
+      "notes": "Esc: error 'User cancelled this question', then TurnEnd"
+    },
+    {
+      "file": "16-stream-esc-Interrupt.json",
+      "event": "Interrupt",
+      "scenario": "stream-esc",
+      "sequence": 16,
+      "notes": "Esc during streaming; no TurnEnd follows"
+    },
+    {
+      "file": "17-quit-with-permission-open-Interrupt.json",
+      "event": "Interrupt",
+      "scenario": "quit-with-permission-open",
+      "sequence": 17,
+      "notes": "ctrl+c twice with a prompt open"
+    },
+    {
+      "file": "18-quit-with-permission-open-PermissionResult.json",
+      "event": "PermissionResult",
+      "scenario": "quit-with-permission-open",
+      "sequence": 18,
+      "notes": "decision cancelled"
+    },
+    {
+      "file": "19-quit-with-permission-open-SessionEnd.json",
+      "event": "SessionEnd",
+      "scenario": "quit-with-permission-open",
+      "sequence": 19
+    },
+    {
+      "file": "20-api-error-400-StopFailure.json",
+      "event": "StopFailure",
+      "scenario": "api-error-400",
+      "sequence": 20,
+      "notes": "crush run; no retry"
+    },
+    {
+      "file": "21-api-error-500-StopFailure.json",
+      "event": "StopFailure",
+      "scenario": "api-error-500",
+      "sequence": 21,
+      "notes": "after 10 attempts over 35 s"
+    },
+    {
+      "file": "22-headless-finished-TurnEnd.json",
+      "event": "TurnEnd",
+      "scenario": "headless-finished",
+      "sequence": 22,
+      "notes": "crush run"
+    },
+    {
+      "file": "23-headless-finished-SessionEnd.json",
+      "event": "SessionEnd",
+      "scenario": "headless-finished",
+      "sequence": 23
+    }
+  ],
+  "closings": {
+    "permission": "PermissionResult with decision granted (at the moment of approval, before the tool ends) | denied (menu Deny or Esc; preceded by PostToolUseFailure 'User denied permission', then TurnEnd: a denial ends the turn) | cancelled (turn cancelled or app quit while the prompt is open, after Interrupt). Same tool_use_id as PermissionRequest.",
+    "question": "question tool: opened only by PreToolUse(tool_name question); closed by PostToolUse (answered) or PostToolUseFailure 'User cancelled this question' (Esc), then TurnEnd",
+    "elicitation": "not supported: the binary carries the Go MCP SDK error 'client does not support elicitation'",
+    "finished": "TurnEnd (last_assistant_message; empty after a denial or cancelled question); closed by the next TurnStart",
+    "error": "StopFailure with the provider error text (400: at once; 500: after ~10 retries over 35 s); no TurnEnd",
+    "interrupt": "Interrupt (Esc during a turn, ctrl+c quit); no TurnEnd follows",
+    "sessionEnd": "SessionEnd reason exit, after Interrupt and PermissionResult cancelled when quitting mid-turn"
+  },
+  "gaps": [
+    "No timestamp field: use the hook start time",
+    "No dedicated question-shown event (PreToolUse of `question` is the opening, and it fires before the dialog renders)",
+    "Hooks fire only for the top-level agent; subagent tool calls are invisible except the outer agent tool call",
+    "`crush run` never prompts (headless runs auto-allow), so permission alerts come only from the TUI",
+    "Whether observe-only hooks delay the agent was not measured"
+  ],
+  "notes": [
+    "Permission events fire only when the prompt is shown: a call allowed by 'Allow for Session' produced PreToolUse/PostToolUse and no PermissionRequest/Result",
+    "Crush sets CLAUDE_PROJECT_DIR for its own hooks (Claude-compat); a handler must not take it as a Claude Code marker",
+    "Crush does not read ~/.claude/settings.json hooks (only .claude/skills)",
+    "Event names are case-insensitive and accept snake_case; an unknown event name is a config error, so an older Crush rejects a newer event name",
+    "Crush runs as client/server over a unix socket in TMPDIR (crush-<uid>.sock); isolate TMPDIR in tests"
+  ]
+}

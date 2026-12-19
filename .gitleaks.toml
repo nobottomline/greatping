@@ -3,18 +3,6 @@ title = "GreatPing secret scanning"
 [extend]
 useDefault = true
 
-# Firebase client identifiers are distributed in the APK. This does not attest
-# to the key's API restrictions in Google Cloud; review those independently.
-# Only this field of this file is exempt, and only from the overlapping API-key rules.
-# Service-account keys and other credentials in the same file remain detectable.
-[[allowlists]]
-description = "Public Firebase Android client API-key field"
-targetRules = ["gcp-api-key", "generic-api-key"]
-condition = "AND"
-paths = ['''^apps/mobile/google-services\.json$''']
-regexTarget = "line"
-regexes = ['''^\s*"current_key"\s*:\s*"AIza[0-9A-Za-z_\-]{35}"\s*,?\s*$''']
-
 # Reviewed public RFC 9180 A.2.1 values; no new value or other rule is exempt.
 [[allowlists]]
 description = "Published RFC 9180 HPKE test vector values"
@@ -29,9 +17,19 @@ regexes = ['''^(?:0bbe78490412b4bbea4812666f7916932b828bba79942424abb65244930d69
 description = "Exact synthetic project identifiers in envelope fixtures"
 targetRules = ["generic-api-key"]
 condition = "AND"
-paths = ['''^(?:packages/protocol/test/(?:e2e-vectors\.test\.ts|envelope\.test\.ts|vectors/e2e-v1\.json)|apps/mobile/test/content\.test\.ts)$''']
+paths = ['''^packages/protocol/test/(?:e2e-vectors\.test\.ts|envelope\.test\.ts|vectors/e2e-v1\.json)$''']
 regexTarget = "secret"
 regexes = ['''^(?:proj_0123456789|proj_12345678)$''']
+
+# These Droid fixture names label events, not API credentials. Match the
+# exact line in the current tree and in the original commit.
+[[allowlists]]
+description = "Synthetic Droid API error and success event fixture names"
+targetRules = ["generic-api-key"]
+condition = "AND"
+paths = ['''^apps/cli/test/host-junie-droid\.test\.mjs$''']
+regexTarget = "line"
+regexes = ['''^\s*for \(const name of \['16-api-error-400-Stop', '17-exec-finished-Stop'\]\) \{\s*$''']
 
 # Wrapped content keys are public ciphertext from the deterministic vector
 # generator. Match the reviewed bytes exactly; never exempt the whole file.

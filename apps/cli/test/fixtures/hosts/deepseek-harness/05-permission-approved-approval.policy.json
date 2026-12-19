@@ -1,0 +1,15 @@
+{
+  "listener": "session/event",
+  "session": {
+    "$live": "Session",
+    "id": "sdk-session-2"
+  },
+  "event": {
+    "type": "approval/policy",
+    "seq": 2,
+    "time": 1767225600094,
+    "data": {
+      "policy": "ask"
+    }
+  }
+}

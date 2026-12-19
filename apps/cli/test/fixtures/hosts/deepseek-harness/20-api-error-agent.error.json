@@ -1,0 +1,18 @@
+{
+  "listener": "agent/error",
+  "payload": {
+    "turn": 1,
+    "step": 1,
+    "error": {
+      "$class": "LlmError",
+      "message": "<text>",
+      "code": "INVALID_REQUEST"
+    },
+    "agent": {
+      "$live": "Agent",
+      "id": "sdk-session-7",
+      "sessionId": "sdk-session-7",
+      "status": "running"
+    }
+  }
+}

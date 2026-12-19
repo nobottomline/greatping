@@ -1,0 +1,7 @@
+{
+  "listener": "session/disposed",
+  "session": {
+    "$live": "Session",
+    "id": "sdk-session-1"
+  }
+}

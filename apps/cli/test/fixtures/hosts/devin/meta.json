@@ -1,0 +1,207 @@
+{
+  "host": "devin",
+  "displayName": "Devin CLI",
+  "version": "3000.16.11 (75828d707425)",
+  "package": "devin (npm, Cognition; binary in optional dependency devin-darwin-arm64 = devin@3000.16.11-darwin-arm64)",
+  "installMethod": "npm install --prefix <tmp> --ignore-scripts devin@3000.16.11 (official alternative: curl -fsSL https://cli.devin.ai/install.sh | bash)",
+  "testedAt": "2026-12-03",
+  "producedBy": "mixed",
+  "platform": "darwin-arm64",
+  "config": {
+    "paths": [
+      "~/.config/devin/config.json (key \"hooks\"; $XDG_CONFIG_HOME/devin/config.json when set)",
+      ".devin/hooks.v1.json (whole file is the hooks object)",
+      ".devin/config.json, .devin/config.local.json (key \"hooks\")",
+      "imported when read_config_from.claude is true (the default): ~/.claude/settings.json, ~/.claude/settings.local.json, ~/.claude.json, .claude/settings.json, .claude/settings.local.json (key \"hooks\")"
+    ],
+    "format": "JSON, Claude Code shape: { \"<Event>\": [ { \"matcher\": \"<regex on tool_name>\", \"hooks\": [ { \"type\": \"command\", \"command\": \"<shell string>\", \"timeout\": <seconds> } ] } ] }. Handler fields accepted: type, command, prompt, timeout, shell (bash|powershell|other), working_directory, show_output, blocking, fail_closed. A handler with \"args\" (exec form) is skipped with a warning in Devin's own config and in imported Claude files. \"async\" is accepted but ignored. An unknown event name in Devin's own config invalidates the whole \"hooks\" setting (falls back to {}); in an imported Claude file only that event is skipped.",
+    "projectFiles": [
+      ".devin/hooks.v1.json",
+      ".devin/config.json",
+      ".devin/config.local.json",
+      ".claude/settings.json",
+      ".claude/settings.local.json"
+    ],
+    "trust": "Workspace trust is enforced by the TUI and -p (--respect-workspace-trust); the ACP server ran hooks in an untrusted temp project without asking."
+  },
+  "hooks": {
+    "events": [
+      "PreToolUse",
+      "PostToolUse",
+      "UserPromptSubmit",
+      "Stop",
+      "PostCompaction",
+      "ContextInput",
+      "PreCompact",
+      "PostCompact",
+      "SessionStart",
+      "SessionEnd",
+      "PermissionRequest",
+      "Notification",
+      "SubagentStop"
+    ],
+    "eventsSource": "the enum in the config error of 3000.16.11 (documented: PreToolUse, PostToolUse, PermissionRequest, UserPromptSubmit, Stop, PostCompaction, SessionStart, SessionEnd)",
+    "claudeEventsSkippedOnImport": [
+      "PostToolUseFailure",
+      "PermissionDenied",
+      "PostToolBatch",
+      "StopFailure",
+      "SubagentStart",
+      "Elicitation",
+      "ElicitationResult"
+    ],
+    "observed": ["SessionStart", "UserPromptSubmit", "PostToolUse", "PreCompact", "SessionEnd"],
+    "delivery": "sync",
+    "deliveryNotes": "Every handler runs in sequence and the agent waits for it (own handlers first, then imported Claude ones; handlers of one group in order). async:true is ignored: a 3 s async handler delayed the turn by 3 s.",
+    "timeoutDefault": "60 s (\"Command timed out after 60000ms\"); the timed-out handler fails and the agent continues",
+    "timeoutField": "timeout (seconds)",
+    "outputSemantics": "exit 0 continue; exit 2 block; other codes logged, not blocking. stdout JSON: decision approve|block (also allow/deny/ask/reject accepted), reason, hookSpecificOutput {hookEventName, additionalContext, updatedInput}, continue, stopReason, suppressOutput, systemMessage. Printing nothing is safe."
+  },
+  "sessionIdField": "session_id (a two-word slug such as word-word, not a UUID; stable across resume)",
+  "turnIdField": "prompt_id (UUID, rotates per user prompt, absent before the first prompt; kept on later events of the session, including SessionEnd; PreCompact names it turn_id)",
+  "timestampField": null,
+  "cwdField": "none on most events (PreCompact has cwd); the hook process cwd is the project directory",
+  "envMarkers": [
+    {
+      "name": "DEVIN_PROJECT_DIR",
+      "valueShape": "absolute project path",
+      "inHookEnv": true,
+      "leaksToShellTool": false,
+      "notes": "set for Devin's own and for imported Claude hooks"
+    },
+    {
+      "name": "CLAUDE_PROJECT_DIR",
+      "valueShape": "absolute project path",
+      "inHookEnv": true,
+      "leaksToShellTool": false,
+      "notes": "Devin sets it for every hook, own and imported: not evidence of Claude Code"
+    },
+    {
+      "name": "AI_AGENT",
+      "valueShape": "devin_<version with dashes>_agent",
+      "inHookEnv": false,
+      "leaksToShellTool": true,
+      "notes": "in the exec tool's environment only; a real claude started from Devin's shell inherits it, so it must not be used to attribute hook events"
+    },
+    {
+      "name": "GIT_TERMINAL_PROMPT",
+      "valueShape": "0",
+      "inHookEnv": false,
+      "leaksToShellTool": true
+    }
+  ],
+  "payloadMarkers": [
+    "prompt_id present (UUID) on events after the first prompt",
+    "session_id is a word-word slug, not a UUID",
+    "no transcript_path, cwd or permission_mode on tool and prompt events",
+    "lowercase Devin tool names (exec, edit, write, read, ask_user_question, mcp__<server>__<tool>) in imported Claude hooks too; no translation to Claude names",
+    "UserPromptSubmit carries source: user"
+  ],
+  "importedClaudeHooks": "Byte-identical stdin and identical environment to Devin's own hooks for every observed event, same session_id and prompt_id; run after Devin's own handlers. GreatPing's current Claude hooks (command + args, exec form) are all skipped by 3000.16.11: \"Skipping <Event>[0] hook in ~/.claude/settings.json: args are unsupported\".",
+  "events": [
+    {
+      "file": "01-session-start-SessionStart.json",
+      "event": "SessionStart",
+      "scenario": "new ACP session, fires at the first prompt (not at session/new); the prompt waits for it",
+      "sequence": 1,
+      "producedBy": "real-run"
+    },
+    {
+      "file": "02-user-shell-before-prompt-PostToolUse.json",
+      "event": "PostToolUse",
+      "scenario": "user shell command (ACP content block _meta cognition.ai/userShellCommand) before any prompt: no prompt_id, no PreToolUse, no PermissionRequest",
+      "sequence": 2,
+      "producedBy": "real-run"
+    },
+    {
+      "file": "03-turn-UserPromptSubmit.json",
+      "event": "UserPromptSubmit",
+      "scenario": "user prompt; the turn then failed on 'Please log in', and no Stop fired",
+      "sequence": 3,
+      "producedBy": "real-run"
+    },
+    {
+      "file": "04-user-shell-after-prompt-PostToolUse.json",
+      "event": "PostToolUse",
+      "scenario": "user shell command after a prompt: carries the last prompt_id",
+      "sequence": 4,
+      "producedBy": "real-run"
+    },
+    {
+      "file": "05-compact-manual-PreCompact.json",
+      "event": "PreCompact",
+      "scenario": "/compact; compaction then failed (no model), no PostCompact",
+      "sequence": 5,
+      "producedBy": "real-run"
+    },
+    {
+      "file": "06-client-exit-SessionEnd.json",
+      "event": "SessionEnd",
+      "scenario": "ACP client closed stdin with --process-model in-process",
+      "sequence": 6,
+      "producedBy": "real-run"
+    },
+    {
+      "file": "07-resume-SessionStart.json",
+      "event": "SessionStart",
+      "scenario": "session/load of the same session in a new process",
+      "sequence": 7,
+      "producedBy": "real-run"
+    },
+    {
+      "file": "08-resume-turn-UserPromptSubmit.json",
+      "event": "UserPromptSubmit",
+      "scenario": "prompt in the resumed session: same session_id, new prompt_id",
+      "sequence": 8,
+      "producedBy": "real-run"
+    },
+    {
+      "file": "09-resume-client-exit-SessionEnd.json",
+      "event": "SessionEnd",
+      "scenario": "client exit after resume",
+      "sequence": 9,
+      "producedBy": "real-run"
+    },
+    {
+      "file": "x1-extracted-PreToolUse.json",
+      "event": "PreToolUse",
+      "scenario": "documented shape (docs.devin.ai lifecycle hooks); tool_use_id probably present as in PostToolUse but unconfirmed",
+      "sequence": null,
+      "producedBy": "source-extract"
+    },
+    {
+      "file": "x2-extracted-PermissionRequest.json",
+      "event": "PermissionRequest",
+      "scenario": "documented shape; whether tool_use_id is present is unconfirmed",
+      "sequence": null,
+      "producedBy": "source-extract"
+    },
+    {
+      "file": "x3-extracted-Stop.json",
+      "event": "Stop",
+      "scenario": "documented shape; the binary's payload field list also has last_assistant_message, unconfirmed for Stop",
+      "sequence": null,
+      "producedBy": "source-extract"
+    }
+  ],
+  "closings": {
+    "permission": "unobserved (needs a model, which needs a Devin login). Binary strings: 'PermissionRequest hook approved/denied/interrupted tool', 'User rejected this tool call', 'User skipped this tool call'. Expected: PostToolUse after an approved call; nothing documented on denial (no PermissionDenied/PostToolUseFailure event exists).",
+    "question": "ask_user_question is a tool: PreToolUse/PostToolUse with tool_name ask_user_question expected, unobserved",
+    "elicitation": "no hook event. Devin's MCP client declares elicitation {form:{}}; an elicitation sent outside a tool call was declined at once without any prompt or hook",
+    "finished": "Stop (unobserved). A turn that ended in an error (login error) fired no Stop",
+    "error": "no event: the errored turn fired nothing after UserPromptSubmit",
+    "interrupt": "session/cancel during a running command fired no hook at all (no PostToolUse, no Stop)",
+    "sessionEnd": "SessionEnd reason other on client exit in-process; in the default daemon process model it fires only when the daemon unloads the session (devin daemon stop), not when the client exits. Known reasons: prompt_input_exit, clear, resume, logout, other"
+  },
+  "gaps": [
+    "No model without a Devin/Windsurf login: the only inference backend in the release binary is 'windsurf'; ACP_BACKEND=openai (named in its own error text) is refused as an unknown backend. The TUI and -p stop at the login menu.",
+    "PreToolUse, PermissionRequest, Stop, Notification, SubagentStop, PostCompact, PostCompaction, ContextInput payloads and timing not observed",
+    "Whether PermissionRequest fires only when a prompt is shown, and what follows approval/denial, not observed",
+    "Desktop app not tested"
+  ],
+  "notes": [
+    "Runs were driven through 'devin acp' (ACP over stdio) with HOME, XDG dirs and PATH disposable; no login, no credentials.",
+    "User shell commands bypass permission rules entirely (ask: [exec] and deny: [Exec(rm)] did not prompt or block).",
+    "In daemon mode the daemon uses each client's environment for hooks and the shell tool."
+  ]
+}

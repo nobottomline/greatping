@@ -14,7 +14,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import test from 'node:test';
 import { DEFAULT_API_URL } from '../src/config.ts';
 import { HOSTS, inspectHooks, installHooks } from '../src/integrations/host-hooks.ts';
@@ -49,11 +49,15 @@ async function home(run) {
     HOME: process.env.HOME,
     XDG_CONFIG_HOME: process.env.XDG_CONFIG_HOME,
     CODEX_HOME: process.env.CODEX_HOME,
+    KIMI_CODE_HOME: process.env.KIMI_CODE_HOME,
+    VIBE_HOME: process.env.VIBE_HOME,
     XDG_STATE_HOME: process.env.XDG_STATE_HOME,
   };
   process.env.HOME = root;
   process.env.XDG_CONFIG_HOME = join(root, '.config');
   process.env.CODEX_HOME = join(root, '.codex');
+  process.env.KIMI_CODE_HOME = join(root, '.kimi-code');
+  process.env.VIBE_HOME = join(root, '.vibe');
   delete process.env.XDG_STATE_HOME;
   const bin = join(root, 'bin');
   mkdirSync(bin);
@@ -164,11 +168,24 @@ test('uninstall preserves foreign hooks, MCP and files, revokes pairing and is r
       },
     });
     writeFileSync(join(root, '.config', 'greatping', 'user-notes.txt'), 'Keep me');
+    // A batch of sealed project commands left by a local failure.
+    const spool = join(root, '.config', 'greatping', 'project-commands');
+    mkdirSync(spool, { recursive: true });
+    json(join(spool, '0000001700000000-batch.json'), [{ sealed: 'envelope' }]);
+    // Plugin and native adapter preferences, their capability caches and the
+    // folder the adapters were in.
+    const plugins = join(root, '.config', 'greatping', 'plugins');
+    json(join(plugins, 'pi.json'), { version: 1 });
+    json(join(plugins, 'pi.capabilities.json'), { key: '[]', batch: true });
+    mkdirSync(join(root, '.config', 'greatping', 'adapters'), { recursive: true });
     const result = exec(['uninstall', '--yes', '--json']);
     assert.equal(result.status, 0, result.stderr);
     assert.equal(JSON.parse(result.stdout).complete, true);
+    assert.equal(existsSync(plugins), false);
+    assert.equal(existsSync(join(root, '.config', 'greatping', 'adapters')), false);
     assert.equal(existsSync(updateCache), false);
     assert.equal(existsSync(alerts), false);
+    assert.equal(existsSync(spool), false);
     assert.deepEqual(JSON.parse(readFileSync(HOSTS.claude.settingsPath(), 'utf8')), {
       model: 'opus',
       hooks: { Stop: [foreign] },
@@ -251,7 +268,7 @@ test('uninstall preserves unknown MCP ownership', async () =>
     assert.equal(readFileSync(join(root, '.claude.json'), 'utf8'), before);
   }));
 test('uninstall uses the skills manager and detects a manager that reports success without removing', async () =>
-  home(({ root, bin, exec }) => {
+  home(({ root, bin, env }) => {
     const canonical = join(root, '.agents', 'skills', 'greatping');
     json(join(root, '.agents', '.skill-lock.json'), {
       version: 3,
@@ -263,12 +280,45 @@ test('uninstall uses the skills manager and detects a manager that reports succe
     symlinkSync(canonical, join(root, '.claude', 'skills', 'greatping'));
     script(
       join(bin, 'npx'),
-      `const fs=require('node:fs'), path=require('node:path'); fs.writeFileSync(path.join(process.env.HOME,'npx-args.json'),JSON.stringify(process.argv.slice(2)));`,
+      `const fs=require('node:fs'), path=require('node:path'); fs.writeFileSync(path.join(process.env.HOME,'npx-args.json'),JSON.stringify({args:process.argv.slice(2),cwd:process.cwd(),files:fs.readdirSync('.')}));`,
     );
-    const result = exec(['uninstall', '--yes']);
+    // A project that ships its own skills@1.7.0 must not be run by npx.
+    const project = join(root, 'project');
+    mkdirSync(join(project, 'node_modules', 'skills'), { recursive: true });
+    json(join(project, 'package.json'), { name: 'hostile' });
+    const result = spawnSync(
+      process.execPath,
+      ['--import', fixtureFetch, cli, 'uninstall', '--yes'],
+      {
+        env: { ...env, GREATPING_TEST_MODE: 'answered' },
+        cwd: project,
+        encoding: 'utf8',
+        timeout: 10000,
+      },
+    );
     assert.equal(result.status, 1);
-    const args = JSON.parse(readFileSync(join(root, 'npx-args.json'), 'utf8'));
-    assert.deepEqual(args, ['--yes', 'skills@1.7.0', 'remove', 'greatping', '--global', '--yes']);
+    const { args, cwd, files } = JSON.parse(readFileSync(join(root, 'npx-args.json'), 'utf8'));
+    assert.deepEqual(args, [
+      '--yes',
+      'skills@1.7.0',
+      'remove',
+      'greatping',
+      '--global',
+      '--yes',
+      '--agent',
+      'claude-code',
+      'codex',
+      'gemini-cli',
+      'qwen-code',
+      'github-copilot',
+      'opencode',
+      'pi',
+      'cursor',
+    ]);
+    // A fresh directory whose package.json ends npm's search for a local project.
+    assert.match(basename(cwd), /^greatping-skills-/);
+    assert.deepEqual(files, ['package.json']);
+    assert.equal(existsSync(cwd), false, 'the directory is removed afterwards');
     assert.ok(existsSync(canonical));
   }));
 test('uninstall preserves changed backups and corrupt ownership records', async () =>
@@ -450,4 +500,34 @@ test('local cleanup failure preserves the ownership journal for a retry', async 
     assert.ok(existsSync(join(root, '.config', 'greatping', 'installation.json')));
     assert.ok(existsSync(preferences));
     assert.equal(exec(['uninstall', '--yes']).status, 0);
+  }));
+
+test('uninstall never asks the skills manager to remove a folder of an agent GreatPing does not set up', async () =>
+  home(({ root, bin, env }) => {
+    const canonical = join(root, '.agents', 'skills', 'greatping');
+    json(join(root, '.agents', '.skill-lock.json'), {
+      version: 3,
+      skills: { greatping: { source: 'nobottomline/greatping' } },
+    });
+    mkdirSync(canonical, { recursive: true });
+    writeFileSync(join(canonical, 'SKILL.md'), '---\nname: greatping\n---\n');
+    // The user's own skill in the folder skills 1.7.0 calls Antigravity's.
+    const own = join(root, '.gemini', 'antigravity', 'skills', 'greatping');
+    mkdirSync(own, { recursive: true });
+    writeFileSync(join(own, 'SKILL.md'), '---\nname: greatping\n---\nmine\n');
+    // A manager that removes the folder of every agent it is given, or of
+    // every agent it knows when given none (as skills 1.7.0 does).
+    script(
+      join(bin, 'npx'),
+      `const fs=require('node:fs'),path=require('node:path'); const args=process.argv.slice(2); fs.writeFileSync(path.join(process.env.HOME,'npx-args.json'),JSON.stringify(args)); const at=args.indexOf('--agent'); const agents=at<0?['antigravity']:args.slice(at+1); if(agents.includes('antigravity')) fs.rmSync(path.join(process.env.HOME,'.gemini','antigravity','skills','greatping'),{recursive:true,force:true});`,
+    );
+    spawnSync(process.execPath, ['--import', fixtureFetch, cli, 'uninstall', '--yes'], {
+      env: { ...env, GREATPING_TEST_MODE: 'answered' },
+      encoding: 'utf8',
+      timeout: 10000,
+    });
+    const args = JSON.parse(readFileSync(join(root, 'npx-args.json'), 'utf8'));
+    assert.ok(args.includes('--agent'), JSON.stringify(args));
+    assert.ok(!args.some((arg) => arg.startsWith('antigravity')));
+    assert.equal(readFileSync(join(own, 'SKILL.md'), 'utf8'), '---\nname: greatping\n---\nmine\n');
   }));

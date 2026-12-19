@@ -1,0 +1,10 @@
+{
+  "session_id": "00000000-0000-4000-8000-000000000001",
+  "transcript_path": "<path>",
+  "cwd": "<path>",
+  "parent_session_id": null,
+  "hook_event_name": "post_agent",
+  "agent_name": "default",
+  "turn_id": "turn-fixture2",
+  "response_text": "<text>"
+}

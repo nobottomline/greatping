@@ -59,5 +59,14 @@ The native qualification command runs installed OpenCode/Pi in disposable homes
 against a loopback model and fixture transport. It exercises actual host dispatch,
 opening and closing prompts, root completion, Pi UI requests and native tools,
 MCP registration, bundled skills and removal. It never sends to a real phone.
-The 2026-10-07 run passed on OpenCode 1.18.35 and Pi 0.85.1 on macOS. Physical
-delivery and real-host runs on Windows/Linux need separate acceptance.
+The 2026-10-07 run passed on OpenCode 1.18.35 and Pi 0.85.1 on macOS, and the
+2026-11-24 runs on OpenCode 1.19.6 with Pi 1.6.0 and with Pi 0.99.2 (`pnpm plugins:test:native`) and
+OpenCode 2.4.1 (`pnpm plugins:test:opencode2`). Physical delivery and real-host
+runs on Windows/Linux need separate acceptance.
+
+OpenCode 2 runs the adapter in its background service. If alerts stop after
+setup or an update, run `opencode service restart` from a shell whose
+environment the service should keep, and check
+`~/.local/share/opencode/log/opencode.log` for `loading plugin` and
+`failed to load plugin`. `GREATPING_DISABLE` set when the service started
+silences every session it serves.

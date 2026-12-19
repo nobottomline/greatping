@@ -54,7 +54,7 @@ function deviceLines(d: DiagnosticsDevice): string[] {
   return [
     `  ${d.ref}${d.self ? ' (this device)' : ''} · ${d.platform} ${d.type}${d.osVersion ? ` ${d.osVersion}` : ''} · app ${d.appVersion ?? '—'}`,
     `    notifications ${d.notifications} · push token ${yes(d.pushToken)} · paused ${yes(d.paused)} · quiet hours ${d.quietHours}${d.quietHours === 'off' ? '' : d.quietAllowDecisions ? ' (decisions allowed)' : ' (nothing allowed)'}`,
-    `    alerts for ${d.alertCategories.join(', ') || 'nothing'} · Time Sensitive ${yes(d.breakThroughFocus)} · last seen ${time(d.lastSeenAt)}`,
+    `    alerts for ${d.alertCategories.join(', ') || 'nothing'} · Time Sensitive ${yes(d.breakThroughFocus)}${d.urgentAlerts === undefined ? '' : ` · urgent ${yes(d.urgentAlerts)}`} · last seen ${time(d.lastSeenAt)}`,
     `    last push ${d.lastPush ? `${d.lastPush.result} ${time(d.lastPush.at)}` : 'none'} · last receipt ${d.lastReceipt ? `${d.lastReceipt.result} ${time(d.lastReceipt.at)}` : 'none'}`,
   ];
 }
@@ -89,7 +89,7 @@ function computerLines(c: DiagnosticsComputer): string[] {
 
 function requestLine(r: DiagnosticsRequest): string {
   const what = `${r.kind}${r.reason ? `/${r.reason}` : ''} ${r.host}`;
-  return `  ${r.ref} · ${r.computer} · ${what} · ${r.status}${r.status === 'pending' ? ` (${r.stage})` : ''}${r.paused ? ' · paused' : ''} · created ${time(r.createdAt)} · opened ${time(r.ackedAt)} · answered ${time(r.answeredAt)} · finished ${time(r.finishedAt)}`;
+  return `  ${r.ref} · ${r.computer} · ${what} · ${r.status}${r.status === 'pending' ? ` (${r.stage})` : ''}${r.paused ? (r.pauseReason === 'agent' ? ' · silenced' : ' · paused') : ''} · created ${time(r.createdAt)} · opened ${time(r.ackedAt)} · answered ${time(r.answeredAt)} · finished ${time(r.finishedAt)}`;
 }
 
 function testLine(t: DiagnosticsPushTest): string {

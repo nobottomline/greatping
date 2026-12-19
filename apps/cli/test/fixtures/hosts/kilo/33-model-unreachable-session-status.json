@@ -1,0 +1,12 @@
+{
+  "id": "evt_fixture62",
+  "type": "session.status",
+  "properties": {
+    "sessionID": "ses_fixture63",
+    "status": {
+      "type": "offline",
+      "requestID": "que_fixture64",
+      "message": "<text>"
+    }
+  }
+}

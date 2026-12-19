@@ -1,0 +1,14 @@
+{
+  "session_id": "sdk-session-14",
+  "transcript_path": "",
+  "hook_event_name": "PreToolUse",
+  "tool_name": "bash",
+  "tool_input": {
+    "description": "<value>",
+    "command": "<value>",
+    "sandbox_permissions": "<value>",
+    "justification": "<value>"
+  },
+  "tool_use_id": "call_fixture17",
+  "cwd": "<path>"
+}

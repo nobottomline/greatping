@@ -1,0 +1,19 @@
+{
+  "session_id": "00000000-0000-4000-8000-000000000001",
+  "transcript_path": "<path>",
+  "cwd": "<path>",
+  "hook_event_name": "Notification",
+  "workspace_dirs": ["<path>"],
+  "permission_mode": "default",
+  "notification_type": "permission_prompt",
+  "message": "<text: \"Tool Bash requires confirmation\">",
+  "details": {
+    "toolName": "Bash",
+    "toolUseId": "call_fixture1",
+    "input": {
+      "command": "<value>",
+      "description": "<value>"
+    },
+    "message": "<text>"
+  }
+}

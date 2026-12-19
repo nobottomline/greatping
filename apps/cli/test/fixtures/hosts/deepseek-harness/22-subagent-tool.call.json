@@ -1,0 +1,19 @@
+{
+  "listener": "session/event",
+  "session": {
+    "$live": "Session",
+    "id": "sdk-session-8"
+  },
+  "event": {
+    "type": "tool/call",
+    "seq": 16,
+    "time": 1767225615585,
+    "data": {
+      "turn": 1,
+      "step": 1,
+      "callId": "call_fixture13",
+      "name": "subagent",
+      "arguments": "{\"description\":\"<value>\",\"prompt\":\"<value>\"}"
+    }
+  }
+}

@@ -27,10 +27,11 @@ Cursor does not document a reliable question-open or approval-wait hook.
 that a user has been asked. Do not invent permission alerts from them. Explicit
 MCP `notify` and separately requested `ask_user` remain available.
 
-## Local preview
+## Local installation
 
-Requires a GreatPing CLI build containing Cursor adapter support, and Node.js
->=22.20.0 available as `node` to the IDE. Released CLI 0.3.3 lacks this installer.
+Requires GreatPing CLI >=0.4.0 (`greatping setup cursor --yes`; CLI 0.3.3 and
+earlier lack this installer) and Node.js >=22.20.0 available as `node` to the
+IDE. From a checkout:
 
 ```sh
 pnpm plugins:build
@@ -45,7 +46,7 @@ resolve outside its local-plugin directory. Reload the IDE, then inspect
 Customize for the skill, MCP server and plugin components. Local imports must
 be allowed by organization policy; a same-name marketplace plugin takes
 precedence. CLI inspection verifies owned files and configuration, not that
-Cursor enabled them. Agent CLI loading is not qualified by this preview.
+Cursor enabled them. Agent CLI loading is not qualified.
 
 The installer preserves user `hooks.json`, `mcp.json`, foreign plugins and
 pairing. A separate `greatping` MCP registration is a conflict: remove it through
@@ -66,6 +67,10 @@ read-only filesystem fetcher and instrumentation exposing its discovery class.
 It discovered the GreatPing skill, all four hooks and MCP server. No extension
 activation, authenticated IDE agent turn or phone delivery is claimed by this
 parser check. Native Windows/Linux execution remains a separate acceptance gate.
+On Windows that gate includes the hook shell: the hooks start `node` by name,
+and if Cursor runs them through cmd.exe in the project directory, a project's
+own `node.cmd` or `node.exe` would run first. Qualify the shell, then guard
+the command as the Codex plugin does (`docs/agent-integrations.md`).
 
 Generated hooks and MCP use `${CURSOR_PLUGIN_ROOT}`, which Cursor expands.
 `${PLUGIN_ROOT}` and `${PLUGIN_DATA}` are not supported by Cursor's MCP loader.

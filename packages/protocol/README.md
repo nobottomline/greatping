@@ -8,6 +8,13 @@ The package is not published on its own: it exports TypeScript source and is bun
 import { createRequestBodySchema, LIMITS, type PingRequest } from '@greatping/protocol';
 ```
 
+Programs that must start fast import the constants from `@greatping/protocol/constants`: limits, header names, host ids and the service origin, in a file that imports nothing. The package root also loads Zod and the cryptography.
+
+```ts
+import { LIMITS, SERVICE_ORIGIN } from '@greatping/protocol/constants';
+```
+
 ```bash
 pnpm -F @greatping/protocol typecheck
+pnpm -F @greatping/protocol test
 ```

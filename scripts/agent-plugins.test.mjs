@@ -6,6 +6,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   statSync,
@@ -16,7 +17,18 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { windowsShellCommand } from '../plugins/shared/windows-command.mjs';
+import { supportedNode } from '../plugins/shared/bridge.mjs';
+import {
+  atLeast,
+  compareVersions,
+  compatibleCli,
+  isRelease,
+  parseVersion,
+} from '../plugins/shared/semver.mjs';
+import {
+  parseWindowsShellCommand,
+  windowsShellCommand,
+} from '../plugins/shared/windows-command.mjs';
 
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const source = join(repo, 'plugins/shared/bridge.mjs');
@@ -113,8 +125,15 @@ test('generated packages contain their canonical skill and launcher and valid co
     const hooks = JSON.parse(readFileSync(join(pkg, 'hooks/hooks.json'), 'utf8')).hooks;
     assert.equal(hooks.Stop[0].hooks[0].async, undefined);
     assert.equal(hooks.SessionEnd[0].hooks[0].async, undefined);
-    if (host === 'codex') assert.equal(hooks.PermissionRequest, undefined);
-    else assert.equal(hooks.PreToolUse[0].matcher, 'AskUserQuestion');
+    if (host === 'codex') {
+      assert.equal(hooks.PermissionRequest, undefined);
+      // cmd.exe must not take `node` from the session's project directory.
+      for (const groups of Object.values(hooks))
+        assert.match(
+          groups[0].hooks[0].command,
+          /^set NoDefaultCurrentDirectoryInExePath=1& node /,
+        );
+    } else assert.equal(hooks.PreToolUse[0].matcher, 'AskUserQuestion');
     assert.ok(existsSync(join(pkg, 'LICENSE')));
   }
   for (const host of ['opencode', 'pi']) {
@@ -127,6 +146,7 @@ test('generated packages contain their canonical skill and launcher and valid co
       ['index.js', `plugins/shared/${host}.js`],
       ['bridge.mjs', 'plugins/shared/bridge.mjs'],
       ['windows-command.mjs', 'plugins/shared/windows-command.mjs'],
+      ['semver.mjs', 'plugins/shared/semver.mjs'],
       ['native.mjs', 'plugins/shared/native.mjs'],
       ['skills/greatping/SKILL.md', 'skills/greatping/SKILL.md'],
     ])
@@ -159,10 +179,8 @@ test('configuration preserves pairing, defaults and completion opt-in across pac
   const copied = join(f.root, 'new cache with spaces/bridge.mjs');
   mkdirSync(dirname(copied), { recursive: true });
   cpSync(source, copied);
-  cpSync(
-    join(repo, 'plugins/shared/windows-command.mjs'),
-    join(dirname(copied), 'windows-command.mjs'),
-  );
+  for (const module of ['windows-command.mjs', 'semver.mjs'])
+    cpSync(join(repo, 'plugins/shared', module), join(dirname(copied), module));
   const result = spawnSync(process.execPath, [copied, 'claude', 'check'], {
     env: f.env,
     encoding: 'utf8',
@@ -228,6 +246,42 @@ test('legacy exec, quoted and encoded Windows handlers suppress duplicate plugin
     assert.match(f.run(host, 'check').stderr, /CLI hooks/);
     assert.equal(readFileSync(path, 'utf8'), before);
   }
+});
+
+test('Windows hook scripts quote typographic apostrophes the way PowerShell reads them', () => {
+  const parts = [String.raw`C:\Users\O’Brien\node.exe`, String.raw`C:\it‘s ‚odd‛\index.js`, "a'b"];
+  const command = windowsShellCommand(parts);
+  const prefix = command.slice(0, command.lastIndexOf(' ') + 1);
+  const script = Buffer.from(command.slice(prefix.length), 'base64').toString('utf16le');
+  // PowerShell's single-quoted string ends at U+0027 or any of U+2018 to
+  // U+201B, and two of them in a row stand for the second.
+  const quote = /['\u2018-\u201B]/;
+  const literal = (text) => {
+    assert.match(text[0], quote);
+    let value = '';
+    for (let i = 1; i < text.length; i++) {
+      if (!quote.test(text[i])) value += text[i];
+      else if (quote.test(text[i + 1] ?? '')) value += text[++i];
+      else return { value, rest: text.slice(i + 1) };
+    }
+    assert.fail('unterminated string');
+  };
+  const assigned = (name) => {
+    const line = script.split('\n').find((entry) => entry.startsWith(`$s.${name} = `));
+    const { value, rest } = literal(line.slice(`$s.${name} = `.length));
+    assert.equal(rest, '', `${name} leaves no code after its string`);
+    return value;
+  };
+  assert.equal(assigned('FileName'), parts[0]);
+  assert.equal(assigned('Arguments'), `"${parts[1]}" "${parts[2]}"`);
+  assert.deepEqual(parseWindowsShellCommand(command), parts);
+  // Earlier releases doubled only the ASCII quote; their hooks stay ours.
+  const legacy = script.replace(/([\u2018-\u201B])\1/g, '$1');
+  assert.notEqual(legacy, script);
+  assert.deepEqual(
+    parseWindowsShellCommand(prefix + Buffer.from(legacy, 'utf16le').toString('base64')),
+    parts,
+  );
 });
 
 test('foreign handlers do not suppress plugin hooks and are never changed', (t) => {
@@ -301,6 +355,54 @@ test('MCP conflicts refuse a second server without overwriting configuration or 
   }
 });
 
+const TRIPLE = '"""';
+
+test('a Codex MCP server is found in every TOML form the CLI reads, and only that one', (t) => {
+  const forms = [
+    '[ mcp_servers . greatping ]\ncommand = "foreign-server"\n',
+    '["mcp_servers".\'greatping\']\ncommand = "foreign-server"\n',
+    '[mcp_servers]\ngreatping = { command = "foreign-server" }\n',
+    'mcp_servers.greatping.command = "foreign-server"\n',
+    '[mcp_servers.greatping.env]\nEXAMPLE = "kept"\n',
+    'mcp_servers = { greatping = { command = "greatping", args = ["mcp"] } }\n',
+    'mcp_servers = { other = { command = "x", args = ["a,b"] }, "greatping" = { command = "y" } }\n',
+    'mcp_servers."greatping" = { command = "foreign-server" }\n',
+    '[mcp_servers]\n"greatping" = { command = "foreign-server" }\n',
+    // Triple quotes in a comment or a one-line string open nothing.
+    `model = "x" # Example: ${TRIPLE}\n[mcp_servers.greatping]\ncommand = "foreign-server"\n`,
+    `note = 'a ${TRIPLE} b'\n[mcp_servers.greatping]\ncommand = "foreign-server"\n`,
+    `# ${TRIPLE}\n[mcp_servers.greatping]\ncommand = "foreign-server"\n`,
+  ];
+  for (const toml of forms) {
+    const f = fixture(t);
+    assert.equal(f.run('codex', 'configure').status, 0);
+    f.write(join(f.codex, 'config.toml'), toml);
+    const result = f.run('codex', 'mcp');
+    assert.equal(result.status, 1, toml);
+    assert.match(result.stderr, /separately registered/);
+  }
+  const f = fixture(t);
+  assert.equal(f.run('codex', 'configure').status, 0);
+  for (const toml of [
+    '[mcp_servers.other]\ncommand = "greatping"\nargs = ["mcp_servers.greatping = 1"]\n',
+    // Text that only looks like a registration, inside multi-line strings.
+    'developer_instructions = ' +
+      '"""' +
+      '\n[mcp_servers . greatping]\ncommand = "x"\n' +
+      '"""' +
+      '\n',
+    "notes = '''\n[mcp_servers.greatping]\n'''\nmcp_servers = { other = { command = \"greatping\" } }\n",
+    `"developer_instructions" = ${TRIPLE}\n[mcp_servers.greatping]\n${TRIPLE}\n`,
+    // A multi-line string inside an array.
+    `notes = [\n  ${TRIPLE}\n[mcp_servers.greatping]\n${TRIPLE},\n]\n`,
+    // An escaped quote does not end a multi-line basic string.
+    `doc = ${TRIPLE}\nsay \\${TRIPLE} here\n[mcp_servers.greatping]\n${TRIPLE}\n`,
+  ]) {
+    f.write(join(f.codex, 'config.toml'), toml);
+    assert.doesNotMatch(f.run('codex', 'mcp').stderr, /separately registered/, toml);
+  }
+});
+
 test('hooks fail open for missing, corrupt or missing-launcher settings and disclose no private JSON', (t) => {
   const f = fixture(t);
   assert.equal(f.run('claude', 'hook').status, 0);
@@ -321,13 +423,221 @@ test('hooks fail open for missing, corrupt or missing-launcher settings and disc
 
 test('incompatible CLI versions and runtime-specific launcher paths are refused without saving', (t) => {
   const f = fixture(t);
-  for (const version of ['0.3.3', '1.0.0', '0.4.0-preview', 'unexpected']) {
-    assert.equal(f.run('claude', 'configure', [], { FIXTURE_VERSION: version }).status, 1);
+  for (const version of [
+    '0.3.3',
+    '2.0.0',
+    '2.0.0-rc.1',
+    '0.4.0-preview',
+    '0.5.3-main.0841975',
+    'unexpected',
+  ]) {
+    const result = f.run('claude', 'configure', [], { FIXTURE_VERSION: version });
+    assert.equal(result.status, 1, version);
+    // A label that is not SemVer is named as such, not reported as too old.
+    if (['0.5.3-main.0841975', 'unexpected'].includes(version))
+      assert.match(result.stderr, /not valid SemVer 2\.0\.0/, version);
+    else assert.match(result.stderr, /compatible GreatPing CLI is required/, version);
+    assert.doesNotMatch(result.stderr, /0841975|unexpected/);
     assert.equal(existsSync(f.settings('claude')), false);
   }
-  const result = f.run('claude', 'configure', ['--command', join(f.root, 'v24.1.0/node')]);
-  assert.equal(result.status, 1);
-  assert.match(result.stderr, /survives runtime updates/);
+  for (const command of [
+    'v24.1.0/node',
+    'v24.0.0-rc.1/bin/node',
+    'greatping/0.5.4-main.g084f975/bin/greatping',
+    'v25.0.0-nightly20261101a1b2c3d4e5/bin/node',
+  ]) {
+    const result = f.run('claude', 'configure', ['--command', join(f.root, command)]);
+    assert.equal(result.status, 1, command);
+    assert.match(result.stderr, /survives runtime updates/, command);
+  }
+  assert.equal(existsSync(f.settings('claude')), false);
+  // A folder that merely starts with a version is an ordinary stable path.
+  const notes = join(f.root, '1.2.3-notes', 'bin');
+  mkdirSync(notes, { recursive: true });
+  symlinkSync(process.execPath, join(notes, 'node'));
+  const stable = f.run('claude', 'configure', [
+    '--command',
+    join(notes, 'node'),
+    '--arg',
+    f.script,
+  ]);
+  assert.equal(stable.status, 0, stable.stderr);
+});
+
+test('a prerelease or build-labeled CLI above the minimum is configured', (t) => {
+  // The 1.x line keeps the bridge contract: plugins need no update for 1.0.0.
+  for (const version of [
+    '0.5.4-main.g084f975',
+    'v0.5.3-main.084f975',
+    '0.4.0+fleet.1',
+    '1.0.0-rc.1',
+    '1.0.0',
+  ]) {
+    const f = fixture(t);
+    const result = f.run('claude', 'configure', [], { FIXTURE_VERSION: version });
+    assert.equal(result.status, 0, `${version}: ${result.stderr}`);
+    assert.equal(f.run('claude', 'check', [], { FIXTURE_VERSION: version }).status, 0);
+  }
+});
+
+test('the bridge and the CLI recognise the same versioned launcher paths', () => {
+  // The CLI installs launchers the bridge must accept, so both use one pattern.
+  const pattern = (file, name) => {
+    const text = readFileSync(join(repo, file), 'utf8');
+    const match = new RegExp(
+      `function ${name}\\([^)]*\\)[^{]*\\{\\s*return (/.+?/)\\.test\\(`,
+      's',
+    ).exec(text);
+    assert.ok(match, `${name} in ${file}`);
+    return match[1];
+  };
+  assert.equal(
+    pattern('plugins/shared/bridge.mjs', 'versioned'),
+    pattern('apps/cli/src/integrations/launcher.ts', 'isVersionedPath'),
+  );
+});
+
+test('the CLI types of the shared SemVer module name exactly what it exports', async () => {
+  const module = await import('../plugins/shared/semver.mjs');
+  const declared = [
+    ...readFileSync(join(repo, 'plugins/shared/semver.d.mts'), 'utf8').matchAll(
+      /^export (?:const|function) (\w+)/gm,
+    ),
+  ].map((match) => match[1]);
+  assert.deepEqual(declared.sort(), Object.keys(module).sort());
+});
+
+test('versions parse and compare by SemVer 2.0.0', () => {
+  assert.deepEqual(parseVersion('0.5.3-main.084f975+build.007'), {
+    core: ['0', '5', '3'],
+    prerelease: ['main', '084f975'],
+    build: 'build.007',
+  });
+  assert.deepEqual(parseVersion('22.20.0'), {
+    core: ['22', '20', '0'],
+    prerelease: [],
+    build: null,
+  });
+  for (const version of ['0.5.4', '22.20.0']) assert.equal(isRelease(version), true, version);
+  for (const version of ['0.5.4-main.g1', '0.5.4+g1', 'v0.5.4', '0.5', ''])
+    assert.equal(isRelease(version), false, version);
+  for (const valid of [
+    '0.0.0',
+    '0.5.3-0',
+    '0.5.3-0a',
+    '0.5.3--',
+    '0.5.3-x-y.0.z',
+    '0.5.3+001',
+    '0.5.3-rc.1+exp.sha.5114f85',
+    '99999999999999999999.0.0',
+  ])
+    assert.ok(parseVersion(valid), valid);
+  for (const invalid of [
+    '',
+    'v0.5.3',
+    '0.5',
+    '0.5.3.1',
+    '00.5.3',
+    '0.05.3',
+    '0.5.03',
+    '0.5.3-',
+    '0.5.3-01',
+    '0.5.3-main.0841975',
+    '0.5.3-a..b',
+    '0.5.3-a.',
+    '0.5.3+',
+    '0.5.3+a..b',
+    '0.5.3-a+b+c',
+    '0.5.3-a_b',
+    '0.5.3-ä',
+    ' 0.5.3',
+    '0.5.3 ',
+    '0.5.3\n',
+    '0.5.3-١',
+    `0.5.3-${'a'.repeat(260)}`,
+    null,
+    undefined,
+    503,
+    ['0.5.3'],
+  ])
+    assert.equal(parseVersion(invalid), null, String(invalid));
+
+  // The precedence example of semver.org §11, then core, numeric and length cases.
+  const ascending = [
+    '0.5.2',
+    '0.5.3-0',
+    '0.5.3-2',
+    '0.5.3-10',
+    '0.5.3-alpha',
+    '0.5.3-alpha.1',
+    '0.5.3-alpha.beta',
+    '0.5.3-beta',
+    '0.5.3-beta.2',
+    '0.5.3-beta.11',
+    '0.5.3-main.084f975',
+    '0.5.3-main.g084f975',
+    '0.5.3-rc.1',
+    '0.5.3',
+    '0.5.4-main.g084f975',
+    '0.5.4',
+    '0.5.10',
+    '0.10.0',
+    '1.0.0-rc.1',
+    '1.0.0',
+    '9007199254740993.0.0',
+    '9007199254740994.0.0',
+  ];
+  for (let i = 0; i < ascending.length; i++)
+    for (let j = 0; j < ascending.length; j++)
+      assert.equal(
+        compareVersions(parseVersion(ascending[i]), parseVersion(ascending[j])),
+        Math.sign(i - j),
+        `${ascending[i]} vs ${ascending[j]}`,
+      );
+  // Uppercase sorts before lowercase in ASCII; build metadata never orders.
+  assert.equal(compareVersions(parseVersion('1.0.0-Z'), parseVersion('1.0.0-a')), -1);
+  assert.equal(compareVersions(parseVersion('1.0.0+a'), parseVersion('1.0.0+b')), 0);
+  assert.equal(compareVersions(parseVersion('1.0.0-a+1'), parseVersion('1.0.0-a+2')), 0);
+
+  assert.equal(atLeast('0.5.3-main.084f975', '0.4.0'), true);
+  assert.equal(atLeast('0.5.3-main.084f975', '0.5.2'), true);
+  assert.equal(atLeast('0.5.3-main.084f975', '0.5.3'), false);
+  assert.equal(atLeast('0.4.0-preview', '0.4.0'), false);
+  assert.equal(atLeast('0.4.0+build', '0.4.0'), true);
+  assert.equal(atLeast('22.20.0', '22.20.0'), true);
+  assert.equal(atLeast('22.19.9', '22.20.0'), false);
+  assert.equal(atLeast('26.0.0-nightly20261101abcdef', '22.20.0'), true);
+  assert.equal(atLeast('22.20.0-pre', '22.20.0'), false);
+  for (const invalid of ['v0.5.3', '0.5', '0.5.3-01', 'unexpected', '', undefined])
+    assert.equal(atLeast(invalid, '0.0.0'), false, String(invalid));
+  assert.equal(atLeast('0.5.3', 'unexpected'), false);
+
+  // Node stays a stable release, as the CLI's own startup check requires.
+  for (const version of ['22.20.0', '22.20.1', '24.22.0', '100.0.0'])
+    assert.equal(supportedNode(version), true, version);
+  for (const version of ['22.19.9', '26.0.0-nightly20261101abcdef', '24.0.0-rc.1', '24.0.0+x', ''])
+    assert.equal(supportedNode(version), false, version);
+
+  for (const version of [
+    '0.4.0',
+    '0.5.3-main.084f975',
+    '0.5.4-main.g084f975',
+    '0.99.0+x',
+    '1.0.0-rc.1',
+    '1.0.0',
+    '1.99.99+x',
+  ])
+    assert.equal(compatibleCli(version), true, version);
+  for (const version of [
+    '0.3.9',
+    '0.4.0-rc.1',
+    '2.0.0-0',
+    '2.0.0-rc.1',
+    '2.0.0',
+    '0.5.3-main.0841975',
+    '',
+  ])
+    assert.equal(compatibleCli(version), false, version);
 });
 
 test('MCP forwards output and exit status; hook opt-out invokes no CLI', (t) => {
@@ -339,7 +649,9 @@ test('MCP forwards output and exit status; hook opt-out invokes no CLI', (t) => 
   assert.equal(result.stderr, 'fixture diagnostic');
   assert.deepEqual(f.calls()[0].args, ['mcp']);
   rmSync(f.log);
-  assert.equal(f.run('codex', 'hook', [], { GREATPING_DISABLE: '1' }).status, 0);
+  // Any value but 0 opts out, as for the CLI's own hooks.
+  for (const value of ['1', 'yes'])
+    assert.equal(f.run('codex', 'hook', [], { GREATPING_DISABLE: value }).status, 0);
   assert.deepEqual(f.calls(), []);
 });
 
@@ -421,4 +733,74 @@ test('plugin launcher check exposes a mismatched pairing without changing prefer
   assert.equal(result.status, 1);
   assert.match(result.stderr, /Saved pairing belongs to another environment/);
   assert.equal(readFileSync(f.settings('codex'), 'utf8'), saved);
+});
+
+test('the Codex hook command runs under a module-only NODE_OPTIONS as well', {
+  skip: process.platform === 'win32',
+}, (t) => {
+  const f = fixture(t);
+  assert.equal(f.run('codex', 'configure', ['--finished']).status, 0);
+  const hooks = JSON.parse(
+    readFileSync(join(repo, 'plugins/codex/greatping/hooks/hooks.json'), 'utf8'),
+  ).hooks;
+  const command = hooks.Stop[0].hooks[0].command;
+  assert.doesNotMatch(command, /require\(/, 'a module has no require');
+  for (const NODE_OPTIONS of ['', '--input-type=module']) {
+    rmSync(f.log, { force: true });
+    const result = spawnSync('/bin/sh', ['-c', command], {
+      env: { ...f.env, PLUGIN_ROOT: join(repo, 'plugins/codex/greatping'), NODE_OPTIONS },
+      input: '{"hook_event_name":"Stop","session_id":"module-options"}\n',
+      encoding: 'utf8',
+      timeout: 12_000,
+    });
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stderr, '');
+    assert.deepEqual(
+      f.calls()[0]?.args,
+      ['hook', 'codex', '--finished'],
+      `the hook reached the CLI with NODE_OPTIONS=${NODE_OPTIONS}`,
+    );
+  }
+});
+
+test('a plugin configuration that cannot be saved leaves no temporary file behind', (t) => {
+  const f = fixture(t);
+  // The preferences path is a folder with something in it: the rename must fail.
+  const blocked = f.settings('claude');
+  mkdirSync(join(blocked, 'inside'), { recursive: true });
+  const result = f.run('claude', 'configure');
+  assert.equal(result.status, 1);
+  assert.deepEqual(
+    readdirSync(dirname(blocked)).filter((name) => name.endsWith('.tmp')),
+    [],
+  );
+});
+
+test('every process the plugin runtime starts is started hidden on Windows', () => {
+  const calls = (text) => {
+    const found = [];
+    for (const match of text.matchAll(/\b(?:spawn|spawnSync)\(/g)) {
+      let depth = 0;
+      let end = match.index + match[0].length - 1;
+      for (; end < text.length; end++) {
+        if (text[end] === '(') depth++;
+        if (text[end] === ')' && --depth === 0) break;
+      }
+      found.push(text.slice(match.index, end + 1));
+    }
+    return found;
+  };
+  for (const file of ['plugins/shared/bridge.mjs', 'plugins/shared/native.mjs']) {
+    const text = readFileSync(join(repo, file), 'utf8');
+    const found = calls(text.replace(/^import .*$/gm, ''));
+    assert.ok(found.length >= 4, `${file}: found ${found.length} calls`);
+    for (const call of found) {
+      // `options(value)` is the one place native.mjs sets them for its deliveries.
+      const hidden =
+        call.includes('windowsHide: true') ||
+        (call.includes('options(value)') &&
+          /const options = \(value\) => \(\{[^}]*windowsHide: true/s.test(text));
+      assert.ok(hidden, `${file}: ${call.split('\n')[0]}`);
+    }
+  }
 });

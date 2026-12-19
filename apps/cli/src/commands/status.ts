@@ -4,29 +4,32 @@ import { type Config, isPaired, loadConfig, pairingProblem } from '../config';
 import { clock } from '../duration';
 import {
   HOST_IDS,
+  type HostReport,
   hostIntegrations,
-  inspectHost,
+  inspectHosts,
   pluginDiagnostics,
   toHostIntegration,
 } from '../integrations';
 import { HOSTS } from '../integrations/host-hooks';
 import { readMachine } from '../operations';
 import { reportMachine } from '../report';
-import { color, command, muted, print, spinner, ui } from '../ui';
-import { hostSummary } from './setup';
+import { color, command, muted, plain, print, spinner, ui } from '../ui';
+import { hostNote, hostSummary } from './setup';
 
 export async function status(options: { json?: boolean }): Promise<number> {
   const config = loadConfig();
-  const claudeReport = inspectHost('claude', true);
+  // Every host is inspected once; the views below share it.
+  const reports = inspectHosts(true);
+  const claudeReport = reports.find((report) => report.host.id === 'claude') as HostReport;
   // Kept for scripts written against earlier versions; `integrations` has the detail.
   const claude =
     toHostIntegration(claudeReport).hooks !== 'off'
       ? 'installed'
-      : claudeReport.detected
+      : claudeReport.detection.level === 'installed'
         ? 'not-installed'
         : 'not-detected';
-  const integrations = hostIntegrations(true);
-  const plugins = pluginDiagnostics(true);
+  const integrations = hostIntegrations(true, reports);
+  const plugins = pluginDiagnostics(true, reports);
 
   if (!isPaired(config)) {
     if (options.json) {
@@ -34,8 +37,13 @@ export async function status(options: { json?: boolean }): Promise<number> {
         `${JSON.stringify({ paired: false, server: config.apiUrl, pairingProblem: pairingProblem(config), claudeHooks: claude, integrations, plugins })}\n`,
       );
     } else {
+      // Agents set up before pairing are shown too; they alert once paired.
       ui.heading('Status');
-      ui.warn('This computer is not paired.');
+      ui.rows([
+        ['Pairing', `${color.yellow('not paired')} ${muted('— greatping login')}`],
+        ...agentRows(reports),
+      ]);
+      print();
       ui.next(`Run ${command('greatping login')} to pair it with your GreatPing devices.`);
       print();
     }
@@ -84,28 +92,29 @@ export async function status(options: { json?: boolean }): Promise<number> {
     return 1;
   }
 
+  const reloaded = loadConfig({ protect: false });
   if (options.json) {
     process.stdout.write(
       `${JSON.stringify({
         paired: true,
-        pairingProblem: pairingProblem(config),
-        server: config.apiUrl,
-        machine: me?.machine ?? { id: config.machineId },
+        pairingProblem: pairingProblem(reloaded),
+        server: reloaded.apiUrl,
+        machine: me?.machine ?? { id: reloaded.machineId },
         devices: me?.devices.map((d) => ({ name: d.name, type: d.type, mode: d.mode })) ?? null,
         alertsPausedUntil: me?.machine.alertsPausedUntil ?? null,
         claudeHooks: claude,
         integrations,
         plugins,
         keys:
-          config.keys && config.manifest
+          reloaded.keys && reloaded.manifest
             ? {
-                manifestVersion: config.manifest.version,
+                manifestVersion: reloaded.manifest.version,
                 // The phone shows this computer as waiting until it has the final tag.
-                confirmation: config.pendingCeremonyTag ? 'pending' : 'sent',
+                confirmation: reloaded.pendingCeremonyTag ? 'pending' : 'sent',
               }
             : null,
         // Questions, messages, project names and answers are sealed end to end.
-        encryption: config.keys && config.manifest ? 'end-to-end' : null,
+        encryption: reloaded.keys && reloaded.manifest ? 'end-to-end' : null,
         error: problem,
       })}\n`,
     );
@@ -113,20 +122,18 @@ export async function status(options: { json?: boolean }): Promise<number> {
   }
 
   ui.heading('Status');
-  const label = { first: 'alerted first', standard: '', backup: 'reminders only', off: 'off' };
+  const label = { first: 'alerted first', standard: '', backup: 'backup', off: 'off' };
   const devices = me
     ? me.devices
-        .map((d) => (label[d.mode] ? `${d.name} ${muted(`(${label[d.mode]})`)}` : d.name))
+        .map((d) =>
+          label[d.mode] ? `${plain(d.name)} ${muted(`(${label[d.mode]})`)}` : plain(d.name),
+        )
         .join(', ') || muted('none')
     : muted('unknown');
   const paused = me?.machine.alertsPausedUntil ?? null;
-  const hostRows = HOST_IDS.flatMap((id): Array<[string, string]> => {
-    const summary = hostSummary(id);
-    return summary ? [[HOSTS[id].name, summary]] : [];
-  });
-  const reloaded = loadConfig();
+  const hostRows = agentRows(reports);
   ui.rows([
-    ['Computer', me?.machine.name ?? muted('unknown')],
+    ['Computer', me ? plain(me.machine.name) : muted('unknown')],
     ['Devices', devices],
     ['Keys', keysSummary(reloaded)],
     ...(paused
@@ -137,7 +144,7 @@ export async function status(options: { json?: boolean }): Promise<number> {
           ] as [string, string],
         ]
       : []),
-    ...(hostRows.length > 0 ? hostRows : [['Agents', muted('none found')] as [string, string]]),
+    ...hostRows,
   ]);
   print();
   if (problem) {
@@ -153,11 +160,29 @@ export async function status(options: { json?: boolean }): Promise<number> {
   return 0;
 }
 
+/** One row per agent found or set up, with a note row where the agent itself must act. */
+function agentRows(reports?: HostReport[]): Array<[string, string]> {
+  const byId = reports ? new Map(reports.map((report) => [report.host.id, report])) : null;
+  const rows = HOST_IDS.flatMap((id): Array<[string, string]> => {
+    const report = byId?.get(id);
+    const summary = hostSummary(id, report);
+    if (!summary) return [];
+    const note = hostNote(id, report);
+    return note
+      ? [
+          [HOSTS[id].name, summary],
+          ['', note],
+        ]
+      : [[HOSTS[id].name, summary]];
+  });
+  return rows.length ? rows : [['Agents', muted('none found — greatping setup')]];
+}
+
 /** Whether this computer holds keys its devices vouched for (docs/device-keys.md). */
 function keysSummary(config: Config): string {
   if (!config.keys || !config.manifest)
     return `${color.yellow('none')} ${muted('— paired with an earlier version; greatping logout, then greatping login')}`;
-  const verified = `verified, alerts end-to-end encrypted ${muted(`(account manifest v${config.manifest.version})`)}`;
+  const verified = `verified, alert content encrypted to your devices ${muted(`(account manifest v${config.manifest.version})`)}`;
   return config.pendingCeremonyTag
     ? `${verified} ${color.yellow('· confirmation not sent to your phone yet')} ${muted('— greatping login')}`
     : verified;

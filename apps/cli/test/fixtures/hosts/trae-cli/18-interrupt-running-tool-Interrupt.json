@@ -1,0 +1,9 @@
+{
+  "session_id": "00000000-0000-4000-8000-000000000015",
+  "turn_id": "00000000-0000-4000-8000-000000000016",
+  "transcript_path": "<path>",
+  "cwd": "<path>",
+  "hook_event_name": "Interrupt",
+  "model": "model-id",
+  "permission_mode": "default"
+}

@@ -1,0 +1,18 @@
+{
+  "session_id": "00000000-0000-4000-8000-000000000018",
+  "transcript_path": "<path>",
+  "cwd": "<path>",
+  "hook_event_name": "Stop",
+  "stop_hook_active": false,
+  "stop_reason": "completed",
+  "is_truncation_recovery": false,
+  "agent_type": "cli",
+  "last_assistant_message": "<text>",
+  "background_tasks": [],
+  "session_crons": [],
+  "permission_mode": "default",
+  "client": "CLI",
+  "version": "2.188.1",
+  "generation_id": "fixture19",
+  "model": "custom-local:fixture-model"
+}

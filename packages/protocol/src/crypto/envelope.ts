@@ -1,9 +1,18 @@
 import { chacha20poly1305 } from '@noble/ciphers/chacha.js';
 import { x25519 } from '@noble/curves/ed25519.js';
+import { hmac } from '@noble/hashes/hmac.js';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { z } from 'zod';
-import { ALERT_HOSTS, ATTENTION_REASONS, LIMITS } from '../constants';
-import { fromBase64Url, fromUtf8, lvCat, toBase64Url, utf8 } from './bytes';
+import { ATTENTION_REASONS, LIMITS } from '../constants';
+import { hostIdSchema } from '../host-id';
+import {
+  canonicalBase64UrlLength,
+  fromBase64Url,
+  fromUtf8,
+  lvCat,
+  toBase64Url,
+  utf8,
+} from './bytes';
 import type { RandomBytes } from './cpace';
 import { openBase, sealBase } from './hpke';
 import { ENC_ALG, type SecretKeys, signBytes, verifyBytes } from './keys';
@@ -30,6 +39,7 @@ const MAX_CIPHERTEXT_BYTES = 32 * 1024;
 const LABEL = 'GreatPing e2e v1';
 const WRAP_LABEL = 'GreatPing e2e v1 wrap';
 const SIG_LABEL = 'GreatPing e2e v1 sig';
+const BINDING_LABEL = 'GreatPing notification binding v1';
 const ZERO_NONCE = new Uint8Array(12);
 
 /** The kind of member that may send each purpose, and the signed metadata fields in order. */
@@ -40,33 +50,31 @@ const PURPOSES: Record<EnvelopePurpose, { sender: MemberKind; meta: readonly str
   project: { sender: 'device', meta: ['projectKey'] },
 };
 
-const memberId = z.string().regex(/^[\w-]{1,64}$/);
-const opaqueId = z.string().regex(/^[A-Za-z0-9_-]{8,64}$/);
+/** A device or computer id. */
+export const memberIdSchema = z.string().regex(/^[\w-]{1,64}$/);
+/** Hashes and keys a computer derives locally; never raw session ids or paths. */
+export const opaqueIdSchema = z.string().regex(/^[A-Za-z0-9_-]{8,64}$/, 'expected an opaque id');
+const encodedLength = (bytes: number) => Math.ceil((bytes * 4) / 3);
+// Pipe so oversized strings never reach the alphabet scan.
+const base64Url = z.string().regex(/^[A-Za-z0-9_-]+$/);
 const b64 = (bytes: number) =>
   z
     .string()
-    .regex(/^[A-Za-z0-9_-]+$/)
-    .refine((text) => decodedLength(text) === bytes, `expected ${bytes} bytes`);
-
-function decodedLength(text: string): number {
-  try {
-    return fromBase64Url(text).length;
-  } catch {
-    return -1;
-  }
-}
+    .length(encodedLength(bytes))
+    .pipe(base64Url)
+    .refine((text) => canonicalBase64UrlLength(text) === bytes, `expected ${bytes} bytes`);
 
 const metaSchemas = {
   request: z.strictObject({
     kind: z.enum(['attention', 'ask', 'notify']),
-    host: z.enum(ALERT_HOSTS),
+    host: hostIdSchema,
     reason: z.enum(ATTENTION_REASONS).optional(),
-    projectKey: opaqueId.optional(),
+    projectKey: opaqueIdSchema.optional(),
     hint: z.enum(CATEGORY_HINTS).optional(),
   }),
   answer: z.strictObject({ kind: z.literal('ask') }),
   projects: z.strictObject({}),
-  project: z.strictObject({ projectKey: opaqueId }),
+  project: z.strictObject({ projectKey: opaqueIdSchema }),
 } as const;
 
 export type EnvelopeMeta = {
@@ -74,11 +82,30 @@ export type EnvelopeMeta = {
 };
 
 const recipientSchema = z.strictObject({
-  id: memberId,
+  id: memberIdSchema,
   kid: b64(16),
   enc: b64(32),
   key: b64(48),
 });
+
+/** More fields than any purpose signs (`PURPOSES`), so no valid envelope reaches it. */
+const META_FIELDS_MAX = 8;
+
+/**
+ * The signed metadata: a few short strings. The field count is checked before
+ * any field is, so an oversized record fails with one issue instead of one
+ * per field.
+ */
+const metaSchema = z
+  .custom<Record<string, unknown>>(
+    (value) =>
+      typeof value === 'object' &&
+      value !== null &&
+      !Array.isArray(value) &&
+      Object.keys(value).length <= META_FIELDS_MAX,
+    'invalid metadata',
+  )
+  .pipe(z.record(z.string().max(32), z.string().max(64)));
 
 /** The envelope's shape and sizes; what it says is decided by `openEnvelope`. */
 export const envelopeSchema = z.strictObject({
@@ -86,19 +113,18 @@ export const envelopeSchema = z.strictObject({
   suite: z.literal(E2E_SUITE),
   id: b64(16),
   purpose: z.enum(ENVELOPE_PURPOSES),
-  sender: memberId,
+  sender: memberIdSchema,
   manifest: z.number().int().min(1),
   at: z.number().int().min(0),
   ref: b64(16).optional(),
-  meta: z.record(z.string(), z.string()),
+  meta: metaSchema,
   recipients: z.array(recipientSchema).min(1).max(LIMITS.manifestMembersMax),
   ct: z
     .string()
-    .regex(/^[A-Za-z0-9_-]+$/)
-    .refine((text) => {
-      const n = decodedLength(text);
-      return n >= 16 && n <= MAX_CIPHERTEXT_BYTES;
-    }, 'invalid ciphertext'),
+    .min(22)
+    .max(encodedLength(MAX_CIPHERTEXT_BYTES))
+    .pipe(base64Url)
+    .refine((text) => canonicalBase64UrlLength(text) >= 16, 'invalid ciphertext'),
   sig: b64(64),
 });
 
@@ -113,7 +139,7 @@ const choices = z
 
 const payloadSchemas = {
   request: z.strictObject({
-    title: z.string().min(1).max(100).optional(),
+    title: z.string().min(1).max(LIMITS.titleMaxLength).optional(),
     body: z.string().min(1).max(LIMITS.bodyMaxLength).optional(),
     choices: choices.optional(),
     allowText: z.boolean().optional(),
@@ -130,7 +156,7 @@ const payloadSchemas = {
     projects: z
       .array(
         z.strictObject({
-          key: opaqueId,
+          key: opaqueIdSchema,
           label,
           name: label.optional(),
           hidden: z.boolean().optional(),
@@ -170,16 +196,17 @@ export function kidOf(publicKey: Uint8Array): Uint8Array {
   return sha256(publicKey).slice(0, 16);
 }
 
-const secretKids = new WeakMap<Uint8Array, string>();
+const secretInfos = new WeakMap<Uint8Array, { kid: string; publicKey: Uint8Array }>();
 
-/** The `kid` of one's own secret key, computed once per key object. */
-function kidOfSecret(secret: Uint8Array): string {
-  let kid = secretKids.get(secret);
-  if (!kid) {
-    kid = toBase64Url(kidOf(x25519.getPublicKey(secret)));
-    secretKids.set(secret, kid);
+/** The X25519 public key and `kid` of one's own secret key, computed once per key object. */
+function secretInfo(secret: Uint8Array): { kid: string; publicKey: Uint8Array } {
+  let info = secretInfos.get(secret);
+  if (!info) {
+    const publicKey = x25519.getPublicKey(secret);
+    info = { kid: toBase64Url(kidOf(publicKey)), publicKey };
+    secretInfos.set(secret, info);
   }
-  return kid;
+  return info;
 }
 
 /** Who receives a purpose: every device, plus the computer for answers and project settings. */
@@ -350,6 +377,12 @@ export interface EnvelopeExpectation {
   createdAt?: number;
   /** Answers: the question envelope's `id`. */
   ref?: string | undefined;
+  /**
+   * The member the server says sent it: the computer of a request or of a
+   * projects report. It must be the signed sender, or content of one member
+   * could be shown as another's.
+   */
+  sender?: string | undefined;
 }
 
 export function openEnvelope<P extends EnvelopePurpose>(input: {
@@ -383,13 +416,15 @@ export function openEnvelope<P extends EnvelopePurpose>(input: {
 
   // 2. The own entry, with a key this member holds.
   const own = envelope.recipients.find((r) => r.id === input.me.id);
-  const secret = own && input.me.encSecrets.find((key) => kidOfSecret(key) === own.kid);
+  const secret = own && input.me.encSecrets.find((key) => secretInfo(key).kid === own.kid);
   if (!own || !secret) throw new EnvelopeError('not_addressed');
 
   // 3. The sender, from the latest verified manifest.
   if (envelope.manifest > input.manifest.version) throw new EnvelopeError('stale');
   const sender = input.manifest.members.find((m) => m.id === envelope.sender);
   if (sender?.kind !== PURPOSES[purpose].sender) throw new EnvelopeError('unknown_sender');
+  if (input.expect.sender !== undefined && envelope.sender !== input.expect.sender)
+    throw new EnvelopeError('mismatch');
 
   // 4. The signature, before any decryption.
   const context = contextHash(input.accountId, envelope);
@@ -403,6 +438,7 @@ export function openEnvelope<P extends EnvelopePurpose>(input: {
     const contentKey = openBase({
       enc: fromBase64Url(own.enc),
       recipientSecret: secret,
+      recipientPublic: secretInfo(secret).publicKey,
       info: wrapInfo(context),
       aad: utf8(own.id),
       ciphertext: fromBase64Url(own.key),
@@ -440,4 +476,23 @@ export function openEnvelope<P extends EnvelopePurpose>(input: {
   if (expect.ref !== undefined && envelope.ref !== expect.ref) throw new EnvelopeError('mismatch');
 
   return { payload: payload.data as EnvelopePayload[P], envelope, sender };
+}
+
+/**
+ * Binds a notification to the exact envelope a device verified before showing
+ * it (docs/e2e-encryption.md, "Answering from a notification"). The key comes
+ * from the device's own X25519 secret, so neither the server nor a push
+ * provider can produce a binding; the app answers from a notification only
+ * when the request it fetches carries the envelope the binding names. The iOS
+ * notification service extension computes the same value.
+ */
+export function notificationBinding(input: {
+  accountId: string;
+  requestId: string;
+  envelope: Envelope;
+  encSecret: Uint8Array;
+}): string {
+  const key = sha256(lvCat(utf8(BINDING_LABEL), input.encSecret));
+  const { signed } = envelopeTranscript(input.envelope, input.accountId);
+  return toBase64Url(hmac(sha256, key, lvCat(utf8(input.requestId), sha256(signed))));
 }

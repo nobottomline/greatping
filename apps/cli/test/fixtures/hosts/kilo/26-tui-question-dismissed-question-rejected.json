@@ -1,0 +1,8 @@
+{
+  "id": "evt_fixture50",
+  "type": "question.rejected",
+  "properties": {
+    "sessionID": "ses_fixture51",
+    "requestID": "que_fixture52"
+  }
+}

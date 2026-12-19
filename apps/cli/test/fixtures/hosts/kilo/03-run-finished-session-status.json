@@ -1,0 +1,10 @@
+{
+  "id": "evt_fixture8",
+  "type": "session.status",
+  "properties": {
+    "sessionID": "ses_fixture2",
+    "status": {
+      "type": "busy"
+    }
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "hook_event_name": "Stop",
+  "session_id": "session_fixture11",
+  "cwd": "<path>",
+  "client_type": "kimi_code_cli",
+  "session_title": "<text>",
+  "turn_id": 0,
+  "step": 2,
+  "first_step_of_turn": false,
+  "finish_reason": "completed",
+  "usage": {
+    "inputOther": 10,
+    "output": 5,
+    "inputCacheCreation": 0
+  },
+  "stop_hook_active": false
+}

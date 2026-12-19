@@ -1,0 +1,10 @@
+{
+  "hook_event_name": "notification",
+  "session_id": "00000000-0000-4000-8000-000000000011",
+  "transcript_path": "<path>",
+  "cwd": "<path>",
+  "parent_session_id": null,
+  "notification_type": "turn_failed",
+  "message": "Vibe's turn failed: <text>",
+  "agent_name": "default"
+}

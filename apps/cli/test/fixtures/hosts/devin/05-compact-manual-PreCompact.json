@@ -1,0 +1,9 @@
+{
+  "hook_event_name": "PreCompact",
+  "trigger": "manual",
+  "cwd": "<path>",
+  "model": "",
+  "transcript_path": null,
+  "session_id": "fixture-session",
+  "turn_id": "00000000-0000-4000-8000-000000000003"
+}

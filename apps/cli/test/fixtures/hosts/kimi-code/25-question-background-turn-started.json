@@ -1,0 +1,10 @@
+{
+  "hook_event_name": "TurnStarted",
+  "session_id": "session_fixture24",
+  "cwd": "<path>",
+  "client_type": "kimi_code_cli",
+  "session_title": "<text>",
+  "turn_id": 1,
+  "origin_kind": "task",
+  "prompt": "<prompt>"
+}

@@ -1,0 +1,13 @@
+{
+  "event": "PostToolUse",
+  "hook_event_name": "PostToolUse",
+  "session_id": "00000000-0000-4000-8000-000000000001",
+  "cwd": "<path>",
+  "tool_name": "bash",
+  "tool_input": {
+    "command": "<value>",
+    "description": "<value>"
+  },
+  "tool_use_id": "call_fixture2",
+  "tool_response": "<value>"
+}

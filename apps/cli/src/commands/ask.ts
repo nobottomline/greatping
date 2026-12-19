@@ -3,7 +3,7 @@ import type { PingRequest } from '@greatping/protocol';
 import { UnverifiedAnswerError } from '../content';
 import { parseDuration } from '../duration';
 import { askQuestion, sendNotice } from '../operations';
-import { command, elapsed, muted, spinner, ui } from '../ui';
+import { command, elapsed, muted, plain, spinner, ui } from '../ui';
 import { UsageError } from './usage';
 
 export async function ask(
@@ -60,27 +60,41 @@ export async function ask(
     // Finish transient output before either stream receives the final result.
     stopProgress();
     if (options.json) process.stdout.write(`${JSON.stringify(result)}\n`);
+    // A verified answer is the result, even when an interrupt came while it was checked.
+    if (result.status === 'answered' && result.answer) {
+      if (!options.json) {
+        ui.success(`Answered ${muted(`after ${elapsed(started)}`)}`);
+        process.stdout.write(`${terminalSafe(result.answer.choice ?? result.answer.text ?? '')}\n`);
+      }
+      return 0;
+    }
     if (exitCode) {
-      ui.warn('Question withdrawn.');
+      ui.warn(
+        result.status === 'cancelled'
+          ? result.requestId
+            ? 'Question withdrawn.'
+            : 'Question cancelled.'
+          : `Stopped waiting. The question was already ${result.status} in GreatPing.`,
+      );
       return exitCode;
     }
-    if (result.status !== 'answered') {
-      ui.error(`The question was ${result.status}.`);
-      return 2;
-    }
-    if (!options.json) {
-      ui.success(`Answered ${muted(`after ${elapsed(started)}`)}`);
-      process.stdout.write(`${result.answer?.choice ?? result.answer?.text ?? ''}\n`);
-    }
-    return 0;
+    ui.error(`The question was ${plain(String(result.status))}.`);
+    return 2;
   } catch (error) {
-    if (!(error instanceof UnverifiedAnswerError)) throw error;
-    stopProgress();
-    ui.error(
-      error.message,
-      'The question was withdrawn. Ask again; if this repeats, contact support.',
-    );
-    return 3;
+    if (error instanceof UnverifiedAnswerError) {
+      stopProgress();
+      ui.error(
+        error.message,
+        'The question was withdrawn. Ask again; if this repeats, contact support.',
+      );
+      return 3;
+    }
+    if (exitCode && error instanceof Error && error.name === 'AbortError') {
+      stopProgress();
+      ui.warn('Question cancelled.');
+      return exitCode;
+    }
+    throw error;
   } finally {
     stopProgress();
     process.off('SIGINT', interrupt);
@@ -124,6 +138,14 @@ export async function notify(
   if (result.status === 'paused') warnIfPaused({ paused: true });
   else ui.success('Notification queued.');
   return 0;
+}
+
+/**
+ * The answer is typed on a device: in a terminal its escape sequences would
+ * act on the display, so only its lines are kept. A pipe gets it exactly.
+ */
+function terminalSafe(answer: string): string {
+  return process.stdout.isTTY ? answer.split('\n').map(plain).join('\n') : answer;
 }
 
 function warnIfPaused(request: Pick<PingRequest, 'paused'>): void {

@@ -1,0 +1,28 @@
+{
+  "id": "evt_fixture44",
+  "type": "question.asked",
+  "properties": {
+    "id": "que_fixture45",
+    "sessionID": "ses_fixture46",
+    "questions": [
+      {
+        "question": "<question>",
+        "header": "<question>",
+        "options": [
+          {
+            "label": "<text>",
+            "description": "<text>"
+          },
+          {
+            "label": "<text>",
+            "description": "<text>"
+          }
+        ]
+      }
+    ],
+    "tool": {
+      "messageID": "msg_fixture47",
+      "callID": "call_fixture48"
+    }
+  }
+}

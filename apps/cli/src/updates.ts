@@ -4,6 +4,7 @@ import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node
 import { join } from 'node:path';
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
+import { compareVersions, isRelease, parseVersion } from '../../../plugins/shared/semver.mjs';
 import { configDir } from './config';
 import { detectInstallation } from './installation';
 import { command, interactive, muted, spinner, ui } from './ui';
@@ -31,13 +32,19 @@ function stableVersion(value: unknown): value is string {
   );
 }
 
-function newer(latest: string, current: string): boolean {
-  const a = latest.split('.').map(Number);
-  const b = current.split('.').map(Number);
-  for (let i = 0; i < 3; i++) {
-    if (a[i] !== b[i]) return (a[i] ?? 0) > (b[i] ?? 0);
-  }
-  return false;
+/** How the installed version stands against npm's latest release. */
+export type UpdateStatus = 'outdated' | 'current' | 'ahead' | 'unknown';
+
+/**
+ * Compares by SemVer precedence, so an unreleased build labeled
+ * `0.5.4-main.g084f975` is ahead of npm's 0.5.3 and behind its 0.5.4; build
+ * metadata does not order. `unknown` when either version is not SemVer.
+ */
+export function updateStatus(current: string, latest: string): UpdateStatus {
+  const [installed, released] = [parseVersion(current), parseVersion(latest)];
+  if (!installed || !released) return 'unknown';
+  const order = compareVersions(released, installed);
+  return order > 0 ? 'outdated' : order < 0 ? 'ahead' : 'current';
 }
 
 function cachePath(): string {
@@ -144,13 +151,16 @@ export async function checkForUpdates(options: { json: boolean }): Promise<numbe
       /* A read-only home does not invalidate a successful lookup. */
     }
     const installation = detectInstallation();
-    const updateAvailable = stableVersion(VERSION) && newer(latest, VERSION);
+    const status = updateStatus(VERSION, latest);
+    const updateAvailable = status === 'unknown' ? null : status === 'outdated';
+    const unreleased = !isRelease(VERSION);
     activity?.stop();
     if (options.json) {
       process.stdout.write(
         `${JSON.stringify({
           current: VERSION,
           latest,
+          status,
           updateAvailable,
           checkedAt,
           installation: {
@@ -161,18 +171,30 @@ export async function checkForUpdates(options: { json: boolean }): Promise<numbe
       );
     } else {
       ui.rows([
-        ['Installed', VERSION],
+        ['Installed', unreleased ? `${VERSION} ${muted('(unreleased build)')}` : VERSION],
         ['Latest on npm', latest],
       ]);
-      if (updateAvailable) {
-        ui.info('An update is available.');
-        ui.next(updateHint(command));
-      } else
-        ui.success(
-          newer(VERSION, latest) ? 'This version is ahead of npm latest.' : 'You are up to date.',
+      if (status === 'outdated') {
+        // The npm release replaces an unreleased build, as intended.
+        ui.info(
+          unreleased
+            ? 'An update is available; it replaces this unreleased build.'
+            : 'An update is available.',
         );
+        ui.next(updateHint(command));
+      } else if (status === 'ahead')
+        ui.success(
+          unreleased
+            ? 'This unreleased build is ahead of npm latest.'
+            : 'This version is ahead of npm latest.',
+        );
+      else if (status === 'current')
+        ui.success(
+          unreleased ? 'This build has the version npm latest has.' : 'You are up to date.',
+        );
+      else ui.error('This version cannot be compared with npm latest; it is not SemVer.');
     }
-    return 0;
+    return status === 'unknown' ? 1 : 0;
   } catch {
     activity?.stop();
     const error = exitCode
@@ -180,7 +202,7 @@ export async function checkForUpdates(options: { json: boolean }): Promise<numbe
       : 'Could not check npm for updates. Check your connection and try again.';
     if (options.json)
       process.stdout.write(
-        `${JSON.stringify({ current: VERSION, latest: null, updateAvailable: null, error })}\n`,
+        `${JSON.stringify({ current: VERSION, latest: null, status: 'unknown', updateAvailable: null, error })}\n`,
       );
     else ui.error(error);
     return exitCode || 1;
@@ -223,7 +245,7 @@ export function prepareUpdateNotice(argv: string[]): () => void | Promise<void> 
     ['hook', 'mcp', 'runtime-health', 'adapter-capabilities', 'uninstall', 'update'].includes(
       name ?? '',
     ) ||
-    !stableVersion(VERSION)
+    !parseVersion(VERSION)
   )
     return () => {};
 
@@ -276,7 +298,7 @@ export function prepareUpdateNotice(argv: string[]): () => void | Promise<void> 
     if (
       !cache.latest ||
       Date.now() - cache.checkedAt > MAX_CACHE_AGE ||
-      !newer(cache.latest, VERSION)
+      updateStatus(VERSION, cache.latest) !== 'outdated'
     )
       return;
     ui.blank();

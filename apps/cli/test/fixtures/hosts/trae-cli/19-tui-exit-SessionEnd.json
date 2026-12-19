@@ -1,0 +1,12 @@
+{
+  "session_id": "00000000-0000-4000-8000-000000000015",
+  "thread_name": "<text>",
+  "session_name": "<text>",
+  "turn_id": "00000000-0000-4000-8000-000000000017",
+  "transcript_path": "<path>",
+  "cwd": "<path>",
+  "hook_event_name": "SessionEnd",
+  "model": "model-id",
+  "permission_mode": "default",
+  "reason": "prompt_input_exit"
+}

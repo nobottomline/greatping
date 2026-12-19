@@ -1,0 +1,19 @@
+{
+  "listener": "session/event",
+  "session": {
+    "$live": "Session",
+    "id": "sdk-session-2"
+  },
+  "event": {
+    "type": "tool/call",
+    "seq": 16,
+    "time": 1767225600141,
+    "data": {
+      "turn": 1,
+      "step": 1,
+      "callId": "call_fixture1",
+      "name": "bash",
+      "arguments": "{\"description\":\"<value>\",\"command\":\"<value>\",\"sandbox_permissions\":\"<value>\",\"justification\":\"<value>\"}"
+    }
+  }
+}

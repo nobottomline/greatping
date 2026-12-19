@@ -145,9 +145,12 @@ export function setupBaseR(
   enc: Uint8Array,
   recipientSecret: Uint8Array,
   info: Uint8Array,
+  recipientPublic?: Uint8Array,
 ): HpkeContext {
   if (enc.length !== 32) throw new HpkeError('invalid encapsulated key');
-  const pkR = x25519.getPublicKey(recipientSecret);
+  if (recipientPublic !== undefined && recipientPublic.length !== 32)
+    throw new HpkeError('invalid public key');
+  const pkR = recipientPublic ?? x25519.getPublicKey(recipientSecret);
   return context(sharedSecret(dh(recipientSecret, enc), enc, pkR), info);
 }
 
@@ -167,9 +170,13 @@ export function sealBase(input: {
 export function openBase(input: {
   enc: Uint8Array;
   recipientSecret: Uint8Array;
+  recipientPublic?: Uint8Array;
   info: Uint8Array;
   aad: Uint8Array;
   ciphertext: Uint8Array;
 }): Uint8Array {
-  return setupBaseR(input.enc, input.recipientSecret, input.info).open(input.aad, input.ciphertext);
+  return setupBaseR(input.enc, input.recipientSecret, input.info, input.recipientPublic).open(
+    input.aad,
+    input.ciphertext,
+  );
 }

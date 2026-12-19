@@ -1,34 +1,25 @@
 import { basename } from 'node:path';
 import process from 'node:process';
-import {
-  LIMITS,
-  type ProjectLabels,
-  type ProjectLabelsBody,
-  type ProjectLabelsResponse,
-} from '@greatping/protocol';
+import type { ProjectLabels, ProjectLabelsBody, ProjectLabelsResponse } from '@greatping/protocol';
+import { LIMITS } from '@greatping/protocol/constants';
 import { api } from '../api';
 import { isPaired, loadConfig } from '../config';
 import {
   cachedProjectLabels,
   type ProjectOverride,
+  placeOverride,
   projectOverrides,
-  projectRoot,
+  projectPlace,
   rememberProjectLabels,
+  samePlace,
   setProjectOverride,
 } from '../identity';
 import { withProgress } from '../progress';
-import { color, command, muted, print, ui } from '../ui';
+import { color, command, muted, plain, print, ui } from '../ui';
+import { PROJECT_ACTIONS } from './project-actions';
 import { UsageError } from './usage';
 
-export const PROJECT_ACTIONS: Array<[action: string, description: string]> = [
-  ['show', 'Show the current project and its alert label'],
-  ['labels folder', 'Show project names from this computer'],
-  ['labels hidden', 'Hide all project names from this computer'],
-  ['name <name>', 'Set a custom name for the current project'],
-  ['hide', 'Hide the name of the current project'],
-  ['reset', 'Remove the current project override'],
-  ['list', 'List saved project names and hidden projects'],
-];
+export { PROJECT_ACTIONS };
 
 /** Sets whether this computer's alerts carry project labels, on the server and locally. */
 export async function setProjectLabels(
@@ -53,7 +44,7 @@ export async function setProjectLabels(
 function describe(root: string, mode: ProjectLabels, override: ProjectOverride | undefined) {
   if (mode === 'hidden') return muted('hidden (project labels are hidden on this computer)');
   if (override && 'hidden' in override) return muted('hidden (only for this project)');
-  return color.cyan(`"${override?.name ?? basename(root)}"`);
+  return color.cyan(`"${plain(override?.name ?? basename(root))}"`);
 }
 
 function computerMode(mode: ProjectLabels): string {
@@ -79,11 +70,18 @@ export async function project(
     print();
     return 0;
   }
-  const root = projectRoot(process.cwd());
+  // Node's working directory is the real path; the shell's PWD keeps the
+  // linked one, under which a hook may have recorded an override.
+  const shell = process.env.PWD;
+  const place = projectPlace(
+    process.cwd(),
+    ...(shell && samePlace(shell, process.cwd()) ? [shell] : []),
+  );
+  const { root } = place;
   switch (action ?? 'show') {
     case 'show': {
       const mode = cachedProjectLabels();
-      const override = projectOverrides()[root];
+      const override = placeOverride(projectOverrides(), place);
       if (options.json) {
         process.stdout.write(`${JSON.stringify({ root, mode, override: override ?? null })}\n`);
         return 0;
@@ -133,7 +131,8 @@ export async function project(
           'project',
           `Write a name of at most ${LIMITS.projectLabelMaxLength} characters.`,
         );
-      setProjectOverride(root, { name });
+      // Former checkouts' overrides go with it: the name replaces them.
+      setProjectOverride(root, { name }, place.former);
       if (!options.json) ui.heading('Project');
       ui.success(
         `Project name for ${color.bold(basename(root))} saved as ${color.cyan(`"${name}"`)}.`,
@@ -145,12 +144,12 @@ export async function project(
       return 0;
     }
     case 'hide':
-      setProjectOverride(root, { hidden: true });
+      setProjectOverride(root, { hidden: true }, place.former);
       if (!options.json) ui.heading('Project');
       ui.success(`Alerts from ${color.bold(basename(root))} will not show a project name.`);
       return 0;
     case 'reset':
-      setProjectOverride(root, null);
+      setProjectOverride(root, null, place.former);
       if (!options.json) ui.heading('Project');
       ui.success(`${color.bold(basename(root))} uses this computer's project label setting again.`);
       return 0;
@@ -174,7 +173,10 @@ export async function project(
         print(`  ${color.bold(basename(path))}`);
         ui.rows([
           ['Folder', muted(path)],
-          ['Override', 'hidden' in override ? muted('hidden') : color.cyan(`"${override.name}"`)],
+          [
+            'Override',
+            'hidden' in override ? muted('hidden') : color.cyan(`"${plain(override.name)}"`),
+          ],
         ]);
         print();
       }

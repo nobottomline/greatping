@@ -1,0 +1,10 @@
+{
+  "session_id": "00000000-0000-4000-8000-000000000009",
+  "transcript_path": "<path>",
+  "cwd": "<path>",
+  "permission_mode": "off",
+  "hook_event_name": "Notification",
+  "message_id": "00000000-0000-4000-8000-000000000010",
+  "message": "Agent stopped by user and is waiting for input",
+  "notification_type": "idle_prompt"
+}

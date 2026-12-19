@@ -1,0 +1,21 @@
+{
+  "hook_event_name": "PermissionResult",
+  "session_id": "session_fixture27",
+  "cwd": "<path>",
+  "client_type": "kimi_code_cli",
+  "session_title": "<text>",
+  "id": "approval_fixture29",
+  "agent_id": "main",
+  "turn_id": 2,
+  "tool_call_id": "call_fixture30",
+  "tool_name": "ExitPlanMode",
+  "action": "<text>",
+  "display": {
+    "kind": "plan_review",
+    "plan": "<text>",
+    "path": "<path>"
+  },
+  "tool_input": {},
+  "decision": "approved",
+  "selected_label": "<text>"
+}

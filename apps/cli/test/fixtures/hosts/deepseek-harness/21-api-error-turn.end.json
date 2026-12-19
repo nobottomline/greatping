@@ -1,0 +1,22 @@
+{
+  "listener": "session/event",
+  "session": {
+    "$live": "Session",
+    "id": "sdk-session-7"
+  },
+  "event": {
+    "type": "turn/end",
+    "seq": 17,
+    "time": 1767225615534,
+    "data": {
+      "turn": 1,
+      "reason": {
+        "kind": "error",
+        "error": {
+          "message": "<text>",
+          "code": "INVALID_REQUEST"
+        }
+      }
+    }
+  }
+}

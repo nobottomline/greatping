@@ -1,7 +1,9 @@
 # GreatPing for OpenCode
 
-Native preview. Requires a GreatPing CLI build with OpenCode/Pi adapter support;
-requires CLI >=0.4.0. No runtime download, pairing or PATH edits.
+Native OpenCode adapter. Requires an installed GreatPing CLI (>=0.4.0) and Node.js >=22.20.0.
+No runtime download, pairing or PATH edits.
+One entry serves both plugin systems: OpenCode 1.x (>=1.18.34) and OpenCode 2
+(>=2.4.0).
 
 Use `greatping setup opencode --yes` to install the bundled adapter offline,
 then restart the host. `greatping doctor` checks the launcher and ownership.

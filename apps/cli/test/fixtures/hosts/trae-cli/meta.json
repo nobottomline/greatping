@@ -1,0 +1,273 @@
+{
+  "host": "trae-cli",
+  "displayName": "TRAE CLI 2.0 (traecli)",
+  "version": "0.218.0 (public/stable, macos-aarch64)",
+  "package": "official installer https://trae.cn/trae-cli/install_v2.sh (docs.trae.cn/cli_get-started-with-trae-cli-2); its offline-download mode fetched traex-macos-aarch64.gz from lf-cdn.trae.com.cn (sha256 1035121a5f22c42ee0849abab21c0421021f1be13c0624865d168e65b9b88ae1, matches the manifest). Binary is unsigned (ad hoc). Not on npm. It is a Rust fork of OpenAI Codex (codex-* crates, Codex config keys)",
+  "installMethod": "`sh install_v2.sh offline-download --output <dir> --platform macos-aarch64` with env -i and a disposable HOME, then gunzip the binary into /tmp; never ran offline-install",
+  "testedAt": "2026-12-02",
+  "producedBy": "real-run",
+  "platform": "macOS 27.2 arm64",
+  "config": {
+    "paths": [
+      "~/.trae/cli/hooks.json (user hooks; JSON, Claude-style)",
+      "[hooks] tables in ~/.trae/traecli.toml (also accepted; TOML)",
+      "project hooks (trusted projects only)",
+      "~/.trae/traecli.toml (model, model_providers, approval_policy, projects.<path>.trust_level)"
+    ],
+    "format": "JSON {\"hooks\": {\"<Event>\": [{\"matcher\"?, \"hooks\": [{\"type\":\"command\",\"command\",\"timeout\"?,\"statusMessage\"?}]}]}}. STRICT: one unknown event name (e.g. StopFailure) makes the whole hooks.json fail to parse (warning only, no hook runs). Legacy ~/.trae/hooks.json (the TRAE IDE file) is no longer read by the CLI; `traecli migrate hooks --user` copies it to ~/.trae/cli/hooks.json",
+    "projectFiles": [
+      "project hooks.json has moved (old location no longer read; `traecli migrate hooks --project`)",
+      "~/.claude/settings.json and <project>/.claude/settings.json hooks are not run (verified)"
+    ],
+    "trust": "Hooks need persisted hook trust (hash recorded in config, trusted from /hooks in the TUI); untrusted hooks are skipped silently (verified: exec without the flag ran none). The lab used --dangerously-bypass-hook-trust"
+  },
+  "hooks": {
+    "events": [
+      "SessionStart",
+      "UserPromptSubmit",
+      "PreModelRequest",
+      "PostModelRequest",
+      "PreToolUse",
+      "PermissionRequest",
+      "PostToolUse",
+      "PostToolUseFailure",
+      "Notification",
+      "Stop",
+      "SubagentStart",
+      "SubagentStop",
+      "PreCompact",
+      "PostCompact",
+      "SessionEnd",
+      "Interrupt"
+    ],
+    "observed": [
+      "SessionStart",
+      "UserPromptSubmit",
+      "PreModelRequest",
+      "PostModelRequest",
+      "PreToolUse",
+      "PermissionRequest",
+      "PostToolUse",
+      "Stop",
+      "Notification",
+      "Interrupt",
+      "SessionEnd"
+    ],
+    "delivery": "sync (hooks ran one after another, about 30 ms apart, each the logger runtime); command hooks run through a shell",
+    "timeoutDefault": "not determined (binary has per-hook timeout and clamps Interrupt hook timeouts)",
+    "timeoutField": "timeout",
+    "outputSemantics": "PermissionRequest hook that prints nothing and exits 0 does NOT approve: the dialog stays (verified). Codex-style decision output (not exercised)"
+  },
+  "sessionIdField": "session_id (UUIDv7)",
+  "timestampField": null,
+  "cwdField": "cwd",
+  "envMarkers": [
+    {
+      "name": "(none)",
+      "valueShape": "TRAE CLI adds no variable to the hook environment",
+      "inHookEnv": false,
+      "leaksToShellTool": false
+    },
+    {
+      "name": "TRAECLI_THREAD_ID",
+      "valueShape": "UUIDv7 = session_id",
+      "inHookEnv": false,
+      "leaksToShellTool": true
+    },
+    {
+      "name": "TRAECLI_SESSION_INBOX",
+      "valueShape": "path",
+      "inHookEnv": false,
+      "leaksToShellTool": true
+    },
+    {
+      "name": "TRAECLI_CI",
+      "valueShape": "1",
+      "inHookEnv": false,
+      "leaksToShellTool": true
+    },
+    {
+      "name": "CODEX_SANDBOX",
+      "valueShape": "seatbelt",
+      "inHookEnv": false,
+      "leaksToShellTool": true
+    },
+    {
+      "name": "TRAE_GIT_ATTRIBUTION_* / GIT_CONFIG_*",
+      "valueShape": "git attribution helper wiring",
+      "inHookEnv": false,
+      "leaksToShellTool": true
+    }
+  ],
+  "events": [
+    {
+      "file": "01-exec-shell-SessionStart.json",
+      "event": "SessionStart",
+      "scenario": "exec-shell",
+      "sequence": 1,
+      "notes": "traecli exec (approval never, workspace-write sandbox)"
+    },
+    {
+      "file": "02-exec-shell-UserPromptSubmit.json",
+      "event": "UserPromptSubmit",
+      "scenario": "exec-shell",
+      "sequence": 2,
+      "notes": "carries prompt twice: top level and user_prompt_submit.prompt"
+    },
+    {
+      "file": "03-exec-shell-PreModelRequest.json",
+      "event": "PreModelRequest",
+      "scenario": "exec-shell",
+      "sequence": 3,
+      "notes": "before every model request"
+    },
+    {
+      "file": "04-exec-shell-PostModelRequest.json",
+      "event": "PostModelRequest",
+      "scenario": "exec-shell",
+      "sequence": 4,
+      "notes": "status completed"
+    },
+    {
+      "file": "05-exec-shell-PreToolUse-Bash.json",
+      "event": "PreToolUse",
+      "scenario": "exec-shell",
+      "sequence": 5,
+      "notes": "no PermissionRequest: sandboxed command needs no approval"
+    },
+    {
+      "file": "06-exec-shell-PostToolUse-Bash.json",
+      "event": "PostToolUse",
+      "scenario": "exec-shell",
+      "sequence": 6,
+      "notes": ""
+    },
+    {
+      "file": "07-exec-shell-Stop.json",
+      "event": "Stop",
+      "scenario": "exec-shell",
+      "sequence": 7,
+      "notes": "finished turn"
+    },
+    {
+      "file": "08-exec-shell-Notification.json",
+      "event": "Notification",
+      "scenario": "exec-shell",
+      "sequence": 8,
+      "notes": "notification_type idle_prompt, right after Stop"
+    },
+    {
+      "file": "09-exec-shell-SessionEnd.json",
+      "event": "SessionEnd",
+      "scenario": "exec-shell",
+      "sequence": 9,
+      "notes": "exec end reports reason prompt_input_exit"
+    },
+    {
+      "file": "10-permission-approved-PermissionRequest-Bash.json",
+      "event": "PermissionRequest",
+      "scenario": "permission-approved",
+      "sequence": 10,
+      "notes": "dialog \"Would you like to run the following command?\" (dangerouslyDisableSandbox call); hook printed nothing and the dialog stayed"
+    },
+    {
+      "file": "11-permission-approved-PostToolUse-Bash.json",
+      "event": "PostToolUse",
+      "scenario": "permission-approved",
+      "sequence": 11,
+      "notes": "first event after approval, after the command finished (~3 s)"
+    },
+    {
+      "file": "12-permission-denied-PermissionRequest-Bash.json",
+      "event": "PermissionRequest",
+      "scenario": "permission-denied",
+      "sequence": 12,
+      "notes": ""
+    },
+    {
+      "file": "13-permission-denied-Interrupt.json",
+      "event": "Interrupt",
+      "scenario": "permission-denied",
+      "sequence": 13,
+      "notes": "the only deny option (5, esc) aborts the turn: Interrupt, no Stop"
+    },
+    {
+      "file": "14-question-answered-PreToolUse-AskUserQuestion.json",
+      "event": "PreToolUse",
+      "scenario": "question-answered",
+      "sequence": 14,
+      "notes": "question opens"
+    },
+    {
+      "file": "15-question-answered-PostToolUse-AskUserQuestion.json",
+      "event": "PostToolUse",
+      "scenario": "question-answered",
+      "sequence": 15,
+      "notes": "closing on answer; tool_response is a JSON string with answers"
+    },
+    {
+      "file": "16-question-cancelled-Interrupt.json",
+      "event": "Interrupt",
+      "scenario": "question-cancelled",
+      "sequence": 16,
+      "notes": "Esc on the question form"
+    },
+    {
+      "file": "17-interrupt-streaming-Interrupt.json",
+      "event": "Interrupt",
+      "scenario": "interrupt-streaming",
+      "sequence": 17,
+      "notes": "Esc while the model streams"
+    },
+    {
+      "file": "18-interrupt-running-tool-Interrupt.json",
+      "event": "Interrupt",
+      "scenario": "interrupt-running-tool",
+      "sequence": 18,
+      "notes": "Esc while an approved command runs; no PostToolUse"
+    },
+    {
+      "file": "19-tui-exit-SessionEnd.json",
+      "event": "SessionEnd",
+      "scenario": "tui-exit",
+      "sequence": 19,
+      "notes": "/exit"
+    },
+    {
+      "file": "20-api-error-400-PostModelRequest.json",
+      "event": "PostModelRequest",
+      "scenario": "api-error-400",
+      "sequence": 20,
+      "notes": "status failed + error; no Stop, no Notification; SessionEnd follows in exec"
+    },
+    {
+      "file": "21-api-error-500-PostModelRequest.json",
+      "event": "PostModelRequest",
+      "scenario": "api-error-500",
+      "sequence": 21,
+      "notes": "each of 6 attempts reports failed; the last one ends the turn"
+    }
+  ],
+  "closings": {
+    "permission": "approved: PostToolUse after the command finishes (nothing at approval); denied: the only deny choice (esc, \"No, and tell TRAE CLI what to do differently\") aborts the turn -> Interrupt; Esc while the approved command runs -> Interrupt, no PostToolUse",
+    "question": "AskUserQuestion (TUI only): PreToolUse opens, PostToolUse on answer, Interrupt on Esc",
+    "finished": "Stop, then Notification notification_type=idle_prompt",
+    "error": "no Stop/StopFailure: PostModelRequest status=failed with error (one per retry attempt; 400 once, 500 six times over ~25 s), then the turn ends",
+    "interrupt": "Interrupt (turn_id of the aborted turn)",
+    "sessionEnd": "SessionEnd reason prompt_input_exit (/exit, and at the end of exec)"
+  },
+  "gaps": [
+    "No permission_prompt Notification observed: the waiting signal is PermissionRequest only",
+    "PostToolUseFailure, Subagent*, *Compact not exercised",
+    "Hook timeout default not determined",
+    "MCP elicitation not tested"
+  ],
+  "notes": [
+    "PermissionRequest/PostToolUse payloads carry thread_name and session_name = the first 32 characters of the first prompt (content: never forward)",
+    "UserPromptSubmit and PostToolUse also carry a nested copy (event_type + user_prompt_submit / post_tool_use objects)",
+    "tool_input.command in PermissionRequest is the shell-wrapped form (/bin/zsh -lc ...)",
+    "After Esc, the interrupted prompt text is put back in the composer",
+    "exec mode forces approval never (permission_mode bypassPermissions) and still runs Stop/Notification/SessionEnd",
+    "Runs without any TRAE account with a custom [model_providers.x] (wire_api must be responses; chat is refused)"
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "session_id": "00000000-0000-4000-8000-000000000010",
+  "transcript_path": "<path>",
+  "cwd": "<path>",
+  "hook_event_name": "SessionEnd",
+  "reason": "prompt_input_exit",
+  "agent_type": "cli",
+  "permission_mode": "default",
+  "client": "CLI",
+  "version": "2.188.1",
+  "generation_id": "fixture11",
+  "model": "custom-local:fixture-model"
+}

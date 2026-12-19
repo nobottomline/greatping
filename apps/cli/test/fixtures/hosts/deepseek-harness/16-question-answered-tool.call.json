@@ -1,0 +1,19 @@
+{
+  "listener": "session/event",
+  "session": {
+    "$live": "Session",
+    "id": "sdk-session-5"
+  },
+  "event": {
+    "type": "tool/call",
+    "seq": 16,
+    "time": 1767225609386,
+    "data": {
+      "turn": 1,
+      "step": 1,
+      "callId": "call_fixture8",
+      "name": "ask_user_question",
+      "arguments": "{\"questions\":[{\"id\":\"fixture9\",\"question\":\"<value>\",\"header\":\"<value>\",\"options\":[{\"label\":\"<value>\",\"description\":\"<value>\"},{\"label\":\"<value>\",\"description\":\"<value>\"}]}]}"
+    }
+  }
+}

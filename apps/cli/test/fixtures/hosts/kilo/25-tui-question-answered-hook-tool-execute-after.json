@@ -1,0 +1,33 @@
+{
+  "input": {
+    "tool": "question",
+    "sessionID": "ses_fixture46",
+    "callID": "call_fixture48",
+    "args": {
+      "questions": [
+        {
+          "question": "<value>",
+          "header": "<value>",
+          "options": [
+            {
+              "label": "<value>",
+              "description": "<value>"
+            },
+            {
+              "label": "<value>",
+              "description": "<value>"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "output": {
+    "title": "<text>",
+    "output": "<text>",
+    "metadata": {
+      "answers": [["<value>"]],
+      "truncated": false
+    }
+  }
+}

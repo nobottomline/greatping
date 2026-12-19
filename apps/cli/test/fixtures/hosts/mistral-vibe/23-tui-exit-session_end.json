@@ -1,0 +1,8 @@
+{
+  "hook_event_name": "session_end",
+  "session_id": "00000000-0000-4000-8000-000000000006",
+  "transcript_path": "<path>",
+  "cwd": "<path>",
+  "parent_session_id": null,
+  "reason": "exit"
+}

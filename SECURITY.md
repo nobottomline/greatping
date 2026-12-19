@@ -13,9 +13,9 @@ The CLI installs hooks into coding agents and holds a machine credential for you
 
 ## Supported versions
 
-The latest approved npm preview is the security maintenance target. An unreleased
+The latest approved npm release is the security maintenance target. An unreleased
 fix on `main` is not proof that an installed package contains it. See the npm
-version and matching release notes before upgrading. Older preview versions are
+version and matching release notes before upgrading. Older versions are
 not maintained as separate branches; report their vulnerabilities privately too.
 
 Server/mobile vulnerabilities may affect this client even though those components
@@ -24,4 +24,4 @@ never send a real machine credential, account database or private prompt.
 
 Maintainers investigate privately, prepare and verify a fix, and coordinate an
 advisory and new release when appropriate. There is no guaranteed response SLA
-or bug bounty for this preview. GitHub private reporting is the preferred channel.
+or bug bounty. GitHub private reporting is the preferred channel.

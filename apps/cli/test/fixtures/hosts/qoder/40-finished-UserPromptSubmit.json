@@ -1,0 +1,10 @@
+{
+  "session_id": "00000000-0000-4000-8000-000000000001",
+  "transcript_path": "<path>",
+  "cwd": "<path>",
+  "hook_event_name": "UserPromptSubmit",
+  "workspace_dirs": ["<path>"],
+  "permission_mode": "default",
+  "prompt": "<prompt>",
+  "request_set_id": "fixture3"
+}

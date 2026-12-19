@@ -1,0 +1,27 @@
+{
+  "session_id": "00000000-0000-4000-8000-000000000001",
+  "transcript_path": "<path>",
+  "cwd": "<path>",
+  "hook_event_name": "PostToolUse",
+  "workspace_dirs": ["<path>"],
+  "model": "<model display name>",
+  "permission_mode": "default",
+  "tool_use_id": "call_fixture2",
+  "tool_name": "AskUserQuestion",
+  "tool_input": {
+    "questions": [
+      {
+        "question": "<question>",
+        "header": "<question>",
+        "options": [
+          {
+            "label": "<value>",
+            "description": "<value>"
+          }
+        ],
+        "multiSelect": false
+      }
+    ]
+  },
+  "tool_response": "<value: shape not captured>"
+}

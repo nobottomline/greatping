@@ -1,9 +1,193 @@
 # Changelog
 
-Source synchronization and npm publication are separate. Entries under
-Unreleased are not available merely by installing npm `latest`.
+Source synchronization and npm publication are separate. Check your installed
+version with `greatping --version`.
 
-## Unreleased
+## 0.6.0
+
+### Highlights
+
+- More agent integrations, including Antigravity, Gemini CLI, GitHub Copilot
+  CLI, Qwen Code, and twelve additional hosts built on the shared host profile
+  registry: Devin, Kimi Code, Mistral Vibe, Junie CLI, CodeBuddy, Qoder,
+  TRAE CLI, ZCode, Factory Droid, Crush, Kilo and DeepSeek Harness.
+- The service orders automatic alerts by the host's event time (`at` for
+  opens, `before` for closes), so late events do not reopen answered prompts.
+  Transient close failures queue locally in `pending-closes.json` and flush
+  on subsequent hooks with their original `before` timestamps.
+- `greatping ask` and MCP `ask_user` send an opaque `idempotencyKey`, and
+  cancellations before the server ID arrives withdraw by key through
+  `POST /v1/requests/cancel-by-key` so a late create cannot reopen a cancelled
+  question.
+- Open host IDs let newer integrations keep their own names. Accounts with
+  older app builds still receive their alerts under `other`.
+- `greatping doctor --report` prints diagnostics without names, paths or
+  content for sharing with support.
+- Windows fixes cover launcher handling, including Pi and OpenCode.
+- Codex can alert from its question tool. Trust new or changed hook commands
+  once in `/hooks`. Native approvals stay in Codex.
+- The npm package includes MCP Registry metadata. Pair this computer with
+  `greatping login` before using the local MCP tools.
+- `npx greatping login` pairs without installing the CLI globally. Install
+  GreatPing and run `greatping setup` to enable automatic alerts without
+  pairing again.
+
+### Details
+
+- `greatping run` no longer sends a completion notice when a terminal
+  interrupt reaches a child that handles the signal and exits normally.
+- Plugins and native adapters 0.3.1 compare CLI versions by SemVer 2.0.0 and
+  accept a CLI from 0.4.0 below 2.0.0: a build labeled as a prerelease of a
+  later version, such as `0.5.4-main.g084f975`, and the coming 1.x line, whose
+  CLI keeps the plugin contract, so 1.0.0 needs no plugin update. Prereleases
+  of 0.4.0 and labels that are not valid SemVer are refused. Plugins 0.3.0
+  accepted only a 0.x `X.Y.Z`. `greatping doctor --fix` of a CLI that bundles
+  0.3.1 moves installed OpenCode, Pi and Cursor adapters to it when their host
+  version is supported; Claude Code and Codex plugins update through their
+  host. Until then an older plugin keeps alerting through its hooks, but its
+  configure and check, and the MCP server that Claude Code, Codex and Cursor
+  start through it, refuse such a CLI; `greatping doctor` and `greatping
+  setup` name the old plugin instead of blaming the CLI. OpenCode and Pi start
+  MCP directly.
+- `greatping update --check` and the update notice compare versions by
+  SemVer, so a labeled build reports npm's release of its version, or a later
+  one, as an update, and an earlier release as behind it. `--json` adds
+  `status`: `outdated`, `current`, `ahead` or `unknown`.
+- `setup`, `hooks install` and `doctor --fix` refuse to persist launchers
+  from a temporary npx, npm exec, pnpm dlx, Bun x or Yarn dlx installation.
+  `doctor` detects older cache-bound hooks, MCP entries and plugin or
+  adapter launchers even after cache eviction. `doctor --fix` from a
+  permanent installation rewrites GreatPing's own entries.
+- `doctor` reports hooks tied to one Node version, including when the CLI
+  script was installed by that version's npm. When no other launcher exists,
+  it advises instead of reinstalling the same hooks.
+- Google Antigravity is supported, the Antigravity App and its `agy` command
+  line tool alike (qualified offline on `agy` 1.5.17): `greatping setup
+  antigravity` (or `agy`) puts a GreatPing plugin in
+  `~/.gemini/config/plugins/greatping`, which Antigravity loads without an
+  install step, adds the MCP tools to `~/.gemini/config/mcp_config.json` and
+  the skill to `~/.gemini/config/skills`. It alerts when Antigravity asks a
+  question with its question tool or requests more permissions, and when a
+  turn finishes or stops on an error (on by default; `--no-finished` turns
+  it off); the next message clears it. Antigravity runs no hook when it asks
+  you to approve a tool, so those approvals do not alert. Its hooks run in
+  the agent loop, so the hook prints nothing, always succeeds (Antigravity
+  would read any output or failure as a denial) and hands each event to a
+  background process; if GreatPing cannot start, the hook gives up after
+  about 4 s and stops it. Its hooks and MCP server start Node itself by its
+  full path (never a version manager's shim), since the App started from the
+  Dock does not get the shell's PATH, and `greatping doctor` checks them with
+  launchd's PATH. A turn's alert waits 2.5 s: when another Stop hook makes the
+  agent continue within that time, only the real end alerts; a slower one
+  may notify twice, and the next model call closes the early alert. `greatping doctor` reports the plugin turned off in Antigravity.
+  Alerts name Antigravity when the service and all paired devices support
+  open host IDs, and fall back to `other` otherwise.
+- Comments in Gemini CLI's and Qwen Code's `settings.json` and in
+  Antigravity's `mcp_config.json` are kept: GreatPing reads them as those
+  agents do and changes only the text of its own entries, with their commas
+  (a trailing one included), checking each edit; it refuses a file that names
+  a key twice on the way to its entry. A recorded MCP entry in a file that
+  cannot be read makes removal fail, so `greatping uninstall` keeps its
+  journal record.
+- `greatping uninstall` and `setup --remove` name the agents GreatPing sets
+  up when they remove the skill through `npx skills`; without them the
+  manager removed the skill folders of every agent it knows.
+- `greatping doctor` starts an MCP server to check it only when GreatPing
+  added it, judged on the read it takes the command from, and `doctor --fix`
+  exits non-zero when an MCP server still cannot start or the file
+  GreatPing recorded it in cannot be read (which it never rewrites).
+- Removing GreatPing's JSON entries keeps the comments of the entries next
+  to them and of the containers they close, and a setup followed by a
+  removal leaves settings byte for byte as they were.
+- A settings or MCP file that cannot be parsed is reported by its path and
+  the line and column only, never with the text around the error. A
+  recorded MCP file that is a link to a moved target is reported as a
+  problem and never written through.
+- Gemini CLI is detected by its own files in `~/.gemini`, not by the folder,
+  which Antigravity uses too. Since June 18, 2026 Gemini CLI serves Gemini
+  Code Assist Standard and Enterprise and paid API key users; individual
+  Google accounts moved to the Antigravity CLI.
+
+- Alerts are ordered by when the agent reported each prompt and each answer,
+  not by when the requests reach GreatPing: an answer whose request arrives
+  late, a prompt whose request arrives after its answer, and two prompts of
+  one chat in either order now always leave the right alert open. Hooks send
+  these times with every alert and close; with a service from before this,
+  they send them once, then fall back. Requires the matching GreatPing
+  service, which is deployed before this release.
+
+- Gemini CLI is supported (qualified on 0.71.1): `greatping setup gemini`
+  adds hooks, the MCP tools (`mcpServers.greatping`) and the skill shared with
+  Codex in `~/.agents/skills`. It alerts when Gemini asks for approval, asks a
+  question with `ask_user`, or finishes a turn (on by default;
+  `--no-finished` turns it off). Gemini waits for every hook, so the hook
+  returns at once and hands network work to a background process. Gemini runs
+  hooks only in trusted folders; `greatping doctor` reports GreatPing turned
+  off in Gemini's `/hooks`.
+- Qwen Code and GitHub Copilot CLI are supported: `greatping setup qwen` and
+  `greatping setup copilot` install hooks, GreatPing's MCP tools and the skill;
+  `doctor`, `status` and `setup --remove` cover them. Qwen Code alerts on its
+  permission and question dialogs, Copilot CLI on permission prompts and MCP
+  forms, both on finished turns (on by default). Copilot's hooks live in a file
+  GreatPing owns, `~/.copilot/hooks/greatping.json`, which is never
+  overwritten or deleted once edited. Both hosts wait for their hooks, so the
+  hook hands each event to a background process and returns at once. A
+  Copilot approval alert clears with the next tool result, message or end of
+  the turn; after a rejection, with the next message. Their alerts name
+  Qwen Code and GitHub Copilot when the account supports open host IDs, and
+  fall back to `other` on accounts with older app builds.
+- Claude Code hooks that Copilot CLI runs from a repository's
+  `.claude/settings.json` alert nothing; Copilot's own hooks cover its turns.
+
+- Claude Code: `claude -p` runs no longer send approval alerts for calls that
+  the run denies by itself; an approval alert waits 1.5 s and the new
+  `PostToolBatch` hook closes it first (except for a call denied in one batch
+  with another that runs longer, whose alert clears when the batch ends). Approvals denied with feedback now
+  clear at once. A turn ended by an API error (rate limit, billing, server)
+  alerts "Stopped with an error" with finished turns on (interactive sessions;
+  `claude -p` reports API errors with no turn-end event). A finished alert of
+  a `claude -p`, `codex exec` or `pi -p` run is no longer closed at once by the
+  session ending right after it (within 5 s), unless you are using the
+  computer; quitting an interactive session still closes it (where presence
+  cannot be read, as on Windows or over SSH, only if you quit more than 5 s
+  after the turn). A turn that leaves a
+  subagent, workflow or scheduled wakeup to resume the session is not a
+  finished one. Claude Code hooks that Cursor runs for its own agent alert
+  nothing.
+- Codex: its question tool (`request_user_input`, Plan mode) alerts "Has a
+  question for you", and Esc (`Interrupt`) clears the session's alerts. Run
+  `greatping setup codex` and trust the hooks again in `/hooks`.
+
+- Pi 1.x is supported (qualified on Pi 1.6.0 and 0.99.2). Extension
+  confirmations, such as a permission gate, alert as approvals and other
+  dialogs as questions; dialogs answered at once alert nobody. Starting a new
+  session, resuming another one or quitting closes the old session's alerts
+  (they stayed open before). A Pi started by a Pi agent, such as a subagent's
+  `pi -p`, leaves alerts to its parent. Setup runs Pi's own Windows launcher.
+
+- OpenCode 2 (2.4.0 and later) is supported. The same adapter keeps serving
+  OpenCode 1.x (1.18.34 and later), so either line, or both, work after
+  `greatping setup opencode`. With OpenCode 2, run `opencode service restart`
+  afterwards: its plugins run in the background service. Setup no longer
+  refuses OpenCode 2 or misreads its `opencode v2.x.y` version output, and
+  finds the npm `@opencode/cli` launcher on Windows.
+- OpenCode alerts now cover questions, permissions and other input forms in
+  OpenCode 2, finished responses once background subagents are done, and the
+  end of an interrupted turn. Archived sessions, such as those
+  `opencode run --archived` creates, never alert.
+- Native prompts alert only if they are still open after 1.5 seconds.
+  `opencode run` rejects or auto-approves permissions and dismisses questions
+  itself, and auto-accept modes answer at once; these no longer send alerts.
+- A finished alert from a non-interactive host no longer gets lost when the
+  host stops its server right after the turn: alert delivery runs in its own
+  process group, and events still queued are handed to one CLI process that
+  handles them in order (`greatping hook --batch`). Every
+  `opencode run --standalone` lost it before. Native events now carry their
+  order, so a late finished turn from a stopped host never closes a prompt
+  of the session's next run.
+- `greatping doctor` reports a native adapter older than the CLI's, and
+  `doctor --fix` updates it (an adapter from before OpenCode 2 support does not
+  load in OpenCode 2). A newer adapter is never replaced.
 
 ## 0.5.2 — 2026-10-14
 
@@ -68,8 +252,9 @@ Unreleased are not available merely by installing npm `latest`.
   plugin-aware setup, safe ownership tracking and actionable delivery diagnostics.
 - Package Claude Code/Codex plugins with hooks, MCP and skills. Plugin packages
   require CLI >=0.4.0 and Node >=22.20.0, without runtime downloads.
-- Preserve cancellation, recovery and machine-readable output; transport failures
-  use exit code 3. Queuing an alert does not confirm its display on a phone.
+- Preserve cancellation, recovery and machine-readable output; an answer that
+  cannot be verified uses exit code 3 (transport failures exit 1; this entry
+  originally said otherwise). Queuing an alert does not confirm its display on a phone.
 
 ## 0.3.3 — 2026-10-05
 

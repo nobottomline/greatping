@@ -64,11 +64,38 @@ export function verifyBytes(key: PublicKey, message: Uint8Array, signature: stri
   }
 }
 
+const P = 2n ** 255n - 19n;
+
 /**
- * Whether keys are well formed for their algorithms: 32-byte keys, and an
- * Ed25519 key that is a canonical point outside the small-order subgroup, so
- * every verifier (noble here, CryptoKit in the iOS extension) treats its
- * signatures alike.
+ * The u-coordinates, reduced mod p, of X25519's points of small order on the
+ * curve and its twist (RFC 7748 §6.1, cr.yp.to/ecdh.html#validate): the list
+ * noble rejects in `getSharedSecret` before its ladder. HPKE's DH with such a
+ * key fails (`hpke.ts`), and a sender seals for every member at once, so one
+ * such key in a manifest would stop all content for the account.
+ */
+const LOW_ORDER_U = new Set([
+  0n,
+  1n,
+  P - 1n,
+  325606250916557431795983626356110631294008115727848805560023387167927233504n,
+  39382357235489614581723060781553021112529911719440698176882885853963445705823n,
+]);
+
+/** Whether HPKE can seal to this X25519 key; decoded as RFC 7748 §5 does. */
+function usableEncKey(key: Uint8Array): boolean {
+  let u = 0n;
+  for (let i = 31; i >= 0; i--) {
+    const byte = key[i] as number;
+    u = (u << 8n) | BigInt(i === 31 ? byte & 0x7f : byte);
+  }
+  return !LOW_ORDER_U.has(u % P);
+}
+
+/**
+ * Whether keys are well formed for their algorithms: 32-byte keys, an Ed25519
+ * key that is a canonical point outside the small-order subgroup, so every
+ * verifier (noble here, CryptoKit in the iOS extension) treats its signatures
+ * alike, and an X25519 key HPKE can seal to. Honest keys always pass.
  */
 export function validMemberKeys(keys: MemberKeys): boolean {
   try {
@@ -78,8 +105,8 @@ export function validMemberKeys(keys: MemberKeys): boolean {
     return (
       sign.length === 32 &&
       enc.length === 32 &&
-      ed25519.utils.isValidPublicKey(sign, false) &&
-      !ed25519.Point.fromBytes(sign, false).isSmallOrder()
+      !ed25519.Point.fromBytes(sign, false).isSmallOrder() &&
+      usableEncKey(enc)
     );
   } catch {
     return false;

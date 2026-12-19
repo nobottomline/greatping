@@ -1,0 +1,16 @@
+{
+  "listener": "session/event",
+  "session": {
+    "$live": "Session",
+    "id": "00000000-0000-4000-9000-000000000009"
+  },
+  "event": {
+    "type": "approval/policy",
+    "seq": 2,
+    "time": 1767225615591,
+    "data": {
+      "policy": "never",
+      "source": "delegation"
+    }
+  }
+}

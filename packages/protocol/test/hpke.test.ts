@@ -92,4 +92,27 @@ describe('single-shot seal and open', () => {
       }),
     ).toThrow(HpkeError);
   });
+
+  it('opens with a precomputed recipient public key and rejects wrong lengths', () => {
+    const { enc, ciphertext } = sealed();
+    const plaintext = openBase({
+      enc,
+      recipientSecret: recipient.secret,
+      recipientPublic: recipient.public,
+      info: new Uint8Array([1]),
+      aad: new Uint8Array([2]),
+      ciphertext,
+    });
+    expect([...plaintext]).toEqual([3, 4, 5]);
+    expect(() =>
+      openBase({
+        enc,
+        recipientSecret: recipient.secret,
+        recipientPublic: new Uint8Array(16),
+        info: new Uint8Array([1]),
+        aad: new Uint8Array([2]),
+        ciphertext,
+      }),
+    ).toThrow(HpkeError);
+  });
 });

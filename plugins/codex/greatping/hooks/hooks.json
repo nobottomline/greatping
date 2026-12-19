@@ -1,11 +1,48 @@
 {
   "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "request_user_input",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "set NoDefaultCurrentDirectoryInExePath=1& node -e \"Promise.all([import('node:url'),import('node:path')]).then(([u,p])=>import(u.pathToFileURL(p.join(process.env.PLUGIN_ROOT,'scripts/bridge.mjs')).href)).then(m=>m.main(['codex','hook'])).then(c=>{process.exitCode=c}).catch(()=>{process.exitCode=0})\"",
+            "async": true,
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "request_user_input",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "set NoDefaultCurrentDirectoryInExePath=1& node -e \"Promise.all([import('node:url'),import('node:path')]).then(([u,p])=>import(u.pathToFileURL(p.join(process.env.PLUGIN_ROOT,'scripts/bridge.mjs')).href)).then(m=>m.main(['codex','hook'])).then(c=>{process.exitCode=c}).catch(()=>{process.exitCode=0})\"",
+            "async": true,
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "Interrupt": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "set NoDefaultCurrentDirectoryInExePath=1& node -e \"Promise.all([import('node:url'),import('node:path')]).then(([u,p])=>import(u.pathToFileURL(p.join(process.env.PLUGIN_ROOT,'scripts/bridge.mjs')).href)).then(m=>m.main(['codex','hook'])).then(c=>{process.exitCode=c}).catch(()=>{process.exitCode=0})\"",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
     "Stop": [
       {
         "hooks": [
           {
             "type": "command",
-            "command": "node -e \"Promise.resolve().then(()=>import(require('node:url').pathToFileURL(require('node:path').join(process.env.PLUGIN_ROOT,'scripts/bridge.mjs')).href)).then(m=>m.main(['codex','hook'])).then(c=>{process.exitCode=c}).catch(()=>{process.exitCode=0})\"",
+            "command": "set NoDefaultCurrentDirectoryInExePath=1& node -e \"Promise.all([import('node:url'),import('node:path')]).then(([u,p])=>import(u.pathToFileURL(p.join(process.env.PLUGIN_ROOT,'scripts/bridge.mjs')).href)).then(m=>m.main(['codex','hook'])).then(c=>{process.exitCode=c}).catch(()=>{process.exitCode=0})\"",
             "timeout": 10
           }
         ]
@@ -16,7 +53,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node -e \"Promise.resolve().then(()=>import(require('node:url').pathToFileURL(require('node:path').join(process.env.PLUGIN_ROOT,'scripts/bridge.mjs')).href)).then(m=>m.main(['codex','hook'])).then(c=>{process.exitCode=c}).catch(()=>{process.exitCode=0})\"",
+            "command": "set NoDefaultCurrentDirectoryInExePath=1& node -e \"Promise.all([import('node:url'),import('node:path')]).then(([u,p])=>import(u.pathToFileURL(p.join(process.env.PLUGIN_ROOT,'scripts/bridge.mjs')).href)).then(m=>m.main(['codex','hook'])).then(c=>{process.exitCode=c}).catch(()=>{process.exitCode=0})\"",
             "async": true,
             "timeout": 10
           }
@@ -28,7 +65,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node -e \"Promise.resolve().then(()=>import(require('node:url').pathToFileURL(require('node:path').join(process.env.PLUGIN_ROOT,'scripts/bridge.mjs')).href)).then(m=>m.main(['codex','hook'])).then(c=>{process.exitCode=c}).catch(()=>{process.exitCode=0})\"",
+            "command": "set NoDefaultCurrentDirectoryInExePath=1& node -e \"Promise.all([import('node:url'),import('node:path')]).then(([u,p])=>import(u.pathToFileURL(p.join(process.env.PLUGIN_ROOT,'scripts/bridge.mjs')).href)).then(m=>m.main(['codex','hook'])).then(c=>{process.exitCode=c}).catch(()=>{process.exitCode=0})\"",
             "async": true,
             "timeout": 10
           }
@@ -40,7 +77,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node -e \"Promise.resolve().then(()=>import(require('node:url').pathToFileURL(require('node:path').join(process.env.PLUGIN_ROOT,'scripts/bridge.mjs')).href)).then(m=>m.main(['codex','hook'])).then(c=>{process.exitCode=c}).catch(()=>{process.exitCode=0})\"",
+            "command": "set NoDefaultCurrentDirectoryInExePath=1& node -e \"Promise.all([import('node:url'),import('node:path')]).then(([u,p])=>import(u.pathToFileURL(p.join(process.env.PLUGIN_ROOT,'scripts/bridge.mjs')).href)).then(m=>m.main(['codex','hook'])).then(c=>{process.exitCode=c}).catch(()=>{process.exitCode=0})\"",
             "timeout": 10
           }
         ]

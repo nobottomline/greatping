@@ -1,0 +1,31 @@
+{
+  "session_id": "00000000-0000-4000-8000-000000000010",
+  "transcript_path": "<path>",
+  "cwd": "<path>",
+  "hook_event_name": "PostToolUse",
+  "tool_name": "Bash",
+  "tool_input": {
+    "command": "<value>"
+  },
+  "tool_response": {
+    "exitCode": 0,
+    "signal": null,
+    "interrupted": false,
+    "sandboxDenied": false,
+    "stderrBytesTruncated": 0,
+    "stdoutBytesTruncated": 0,
+    "stdout_bytes": 0,
+    "stderr_bytes": 0,
+    "tool_error_code": "<value>",
+    "stdout": "<value>",
+    "stderr": "<value>"
+  },
+  "call_id": "call_fixture4",
+  "tool_use_id": "call_fixture4",
+  "agent_type": "cli",
+  "permission_mode": "default",
+  "client": "CLI",
+  "version": "2.188.1",
+  "generation_id": "fixture11",
+  "model": "custom-local:fixture-model"
+}

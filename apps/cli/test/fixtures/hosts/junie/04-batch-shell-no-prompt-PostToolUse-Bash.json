@@ -1,0 +1,21 @@
+{
+  "hook_event_name": "PostToolUse",
+  "session_id": "session-260101-000000-0001",
+  "cwd": "<path>",
+  "project_path": "<path>",
+  "tool_name": "Bash",
+  "tool_input": {
+    "run_in_background": false,
+    "command": "<value>"
+  },
+  "tool_response": {
+    "output": "<value>",
+    "exit_code": 0,
+    "stdout": "<value>",
+    "stderr": "<value>",
+    "interrupted": false,
+    "isImage": false
+  },
+  "tool_use_id": "call_fixture2",
+  "duration_ms": 355
+}

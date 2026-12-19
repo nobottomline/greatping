@@ -1,0 +1,9 @@
+{
+  "hook_event_name": "Interrupt",
+  "session_id": "session_fixture15",
+  "cwd": "<path>",
+  "client_type": "kimi_code_cli",
+  "session_title": "<text>",
+  "turn_id": 1,
+  "reason": "cancelled"
+}

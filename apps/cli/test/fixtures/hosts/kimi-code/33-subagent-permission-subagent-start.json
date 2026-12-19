@@ -1,0 +1,9 @@
+{
+  "hook_event_name": "SubagentStart",
+  "session_id": "session_fixture39",
+  "cwd": "<path>",
+  "client_type": "kimi_code_cli",
+  "agent_name": "coder",
+  "prompt": "<prompt>",
+  "session_title": "<text>"
+}

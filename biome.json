@@ -1,5 +1,5 @@
 {
-  "$schema": "https://biomejs.dev/schemas/2.5.15/schema.json",
+  "$schema": "https://biomejs.dev/schemas/2.6.8/schema.json",
   "vcs": {
     "enabled": true,
     "clientKind": "git",
@@ -14,10 +14,7 @@
       "!**/.expo",
       "!**/.turbo",
       "!**/*.tsbuildinfo",
-      "!packages/protocol/test/vectors",
-      "!**/.next",
-      "!**/.source",
-      "!apps/web/out"
+      "!packages/protocol/test/vectors"
     ]
   },
   "formatter": {
@@ -52,9 +49,6 @@
     {
       "includes": [
         "plugins/**/*.json",
-        "oss/.agents/plugins/marketplace.json",
-        "oss/.claude-plugin/marketplace.json",
-        "oss/.cursor-plugin/marketplace.json",
         ".agents/plugins/marketplace.json",
         ".claude-plugin/marketplace.json",
         ".cursor-plugin/marketplace.json"
@@ -66,7 +60,7 @@
       }
     },
     {
-      "includes": ["plugins/**/bridge.mjs"],
+      "includes": ["plugins/**/*.js", "plugins/**/*.mjs", "scripts/**/*.mjs"],
       "linter": {
         "rules": {
           "suspicious": {
@@ -76,25 +70,11 @@
       }
     },
     {
-      "includes": ["scripts/quality/check-secrets.mjs", "scripts/quality/check-secrets.test.mjs"],
+      "includes": ["apps/*/test/**"],
       "linter": {
         "rules": {
           "suspicious": {
-            "noUndeclaredEnvVars": "off"
-          }
-        }
-      }
-    },
-    {
-      "includes": [
-        "plugins/**/native.mjs",
-        "scripts/native-adapters.test.mjs",
-        "scripts/verify-native-adapters.mjs"
-      ],
-      "linter": {
-        "rules": {
-          "suspicious": {
-            "noUndeclaredEnvVars": "off"
+            "noExplicitAny": "off"
           }
         }
       }
@@ -103,6 +83,16 @@
   "css": {
     "parser": {
       "tailwindDirectives": true
+    }
+  },
+  "yaml": {
+    "formatter": {
+      "enabled": false
+    }
+  },
+  "markdown": {
+    "formatter": {
+      "enabled": false
     }
   }
 }

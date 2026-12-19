@@ -1,0 +1,11 @@
+{
+  "session_id": "00000000-0000-4000-8000-000000000001",
+  "transcript_path": "<path>",
+  "cwd": "<path>",
+  "hook_event_name": "QueryEnd",
+  "workspace_dirs": ["<path>"],
+  "model": "<model key>",
+  "permission_mode": "default",
+  "request_set_id": "fixture5",
+  "reason": "abort"
+}

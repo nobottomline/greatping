@@ -51,8 +51,8 @@ configuration and integrations.
 
 ## Releases
 
-Versions are deliberately bumped in the internal monorepo. Source changes alone
-create a public sync commit, never a new npm version. Changes that raise the
+Versions are deliberately bumped in the internal monorepo. A manual sync of source
+changes creates a public commit, never a new npm version. Changes that raise the
 minimum Node version or break flags, output or integration behavior require a
 minor version bump during 0.x and a migration note in CHANGELOG.md.
 
@@ -78,6 +78,7 @@ use npm deprecation for a confirmed defective release when appropriate. If an
 unpublished archive must change, use a new version rather than editing assets.
 
 GitHub native release immutability is enabled for future releases. The workflow
-creates a draft, attaches all assets and then publishes it, locking both assets
-and tag. Existing historical releases are not retroactively changed. An incomplete
-draft or an unpublished mutable release requires explicit recovery before retry.
+creates the release with all its assets in one `gh release create` step, then
+fails unless GitHub reports it `immutable`, which locks both assets and tag.
+Existing historical releases are not retroactively changed. An incomplete draft
+or an unpublished mutable release requires explicit recovery before retry.

@@ -1,8 +1,7 @@
 # GreatPing for Cursor IDE
 
-Native preview: successful completion alerts, MCP tools and the shared skill.
-Requires Node.js >=22.20.0 and a plugin-aware GreatPing CLI build. Released CLI
-0.3.3 does not include this installer; update to CLI >=0.4.0. No runtime downloads or PATH changes.
+Native Cursor IDE plugin: successful completion alerts, MCP tools and the shared skill.
+Requires Node.js >=22.20.0 and GreatPing CLI >=0.4.0. No runtime downloads or PATH changes.
 
 Run `greatping setup cursor --yes`, then reload Cursor and inspect Customize.
 The installer copies the plugin into `~/.cursor/plugins/local/greatping`.

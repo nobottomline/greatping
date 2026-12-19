@@ -1,0 +1,13 @@
+{
+  "hook_event_name": "PostToolUse",
+  "session_id": "session_fixture1",
+  "cwd": "<path>",
+  "client_type": "kimi_code_cli",
+  "session_title": "<text>",
+  "tool_name": "Bash",
+  "tool_input": {
+    "command": "<value>"
+  },
+  "tool_call_id": "call_fixture4",
+  "tool_output": "<value>"
+}

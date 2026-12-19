@@ -1,0 +1,7 @@
+{
+  "hook_event_name": "UserPromptSubmit",
+  "session_id": "session-260101-000000-0005",
+  "cwd": "<path>",
+  "project_path": "<path>",
+  "prompt": "<prompt>"
+}

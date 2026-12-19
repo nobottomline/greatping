@@ -1,0 +1,11 @@
+{
+  "transcript_path": "<path>",
+  "cwd": "<path>",
+  "hook_event_name": "ConfigChange",
+  "source": "user_settings",
+  "file_path": "<path>",
+  "permission_mode": "default",
+  "client": "CLI",
+  "version": "2.188.1",
+  "model": "custom-local:fixture-model"
+}

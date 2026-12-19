@@ -1,21 +1,35 @@
-import type { Answer, Envelope, ProjectCommandsResponse } from '@greatping/protocol';
+import { randomUUID } from 'node:crypto';
 import {
-  EnvelopeError,
-  type EnvelopeMeta,
-  type EnvelopePayload,
-  fromBase64Url,
-  type Manifest,
-  openEnvelope,
-  recipientsFor,
-  type SecretKeys,
-  sealEnvelope,
+  closeSync,
+  fsyncSync,
+  mkdirSync,
+  openSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import { join } from 'node:path';
+import type {
+  AckProjectCommandsBody,
+  Answer,
+  Envelope,
+  ProjectCommandBatch,
+} from '@greatping/protocol';
+import type {
+  EnvelopeMeta,
+  EnvelopePayload,
+  Manifest,
+  SecretKeys,
 } from '@greatping/protocol/crypto';
-import { api } from './api';
+import { ApiError, api, takeCommandsWaiting } from './api';
 import { UsageError } from './commands/usage';
-import { type Config, loadConfig, samePairing } from './config';
+import { type Config, configDir, loadConfig, samePairing } from './config';
 import { applyProjectCommand, recentProjects } from './identity';
-import { claimStamp } from './integrations/state';
+import { claimStamp, withProjectCommandLock } from './integrations/state';
 import { followManifest, randomBytes } from './keys';
+import { ensurePrivateStateDirectory } from './private-state';
 
 /**
  * End-to-end content on the computer (docs/e2e-encryption.md): what it sends
@@ -29,18 +43,31 @@ const HOOK_MANIFEST_INTERVAL_MS = 5 * 60 * 1000;
 
 const REPAIR = 'Run greatping logout, then greatping login to pair this computer again.';
 
-function secrets(config: Config): SecretKeys {
+/**
+ * The cryptography is loaded when something is sealed or opened: a hook that
+ * sends nothing (most events) never needs it.
+ */
+const cryptography = () => import('@greatping/protocol/crypto');
+
+async function secrets(config: Config): Promise<SecretKeys> {
   if (!config.keys)
     throw new UsageError(null, 'This computer has no keys for encrypted alerts.', REPAIR);
+  const { fromBase64Url } = await cryptography();
   return { sign: fromBase64Url(config.keys.sign), enc: fromBase64Url(config.keys.enc) };
 }
 
 /**
  * The newest manifest this computer verified. Explicit commands follow it on
- * every call, so a removed device never receives their content; hooks, which
- * carry at most a project label, follow it every few minutes.
+ * every call and send nothing when the service cannot be asked, so content is
+ * not sealed to a device removed in a version this computer has not seen;
+ * hooks, which carry at most a project label, follow it every few minutes on
+ * a best-effort basis.
  */
-async function manifestFor(config: Config, fresh: boolean): Promise<Manifest> {
+async function manifestFor(
+  config: Config,
+  fresh: boolean,
+  signal?: AbortSignal,
+): Promise<Manifest> {
   if (!config.manifest)
     throw new UsageError(
       null,
@@ -48,7 +75,7 @@ async function manifestFor(config: Config, fresh: boolean): Promise<Manifest> {
       REPAIR,
     );
   if (fresh || claimStamp('manifest', HOOK_MANIFEST_INTERVAL_MS)) {
-    const state = await followManifest(config);
+    const state = await followManifest(config, signal);
     if (state.status === 'removed')
       throw new UsageError(null, 'This computer was removed from your GreatPing account.', REPAIR);
     if (state.status === 'invalid')
@@ -56,6 +83,10 @@ async function manifestFor(config: Config, fresh: boolean): Promise<Manifest> {
         null,
         'The account history could not be verified, so nothing was sent.',
         `${REPAIR} If this repeats, contact support.`,
+      );
+    if (state.status === 'unchecked' && fresh)
+      throw new Error(
+        "Could not check your account's current devices with GreatPing, so nothing was sent. Check the connection and try again.",
       );
   }
   const manifest = currentManifest(config);
@@ -66,7 +97,9 @@ async function manifestFor(config: Config, fresh: boolean): Promise<Manifest> {
 
 /** Never combine an old operation's secret keys with a new local pairing. */
 function currentManifest(config: Config): Manifest | undefined {
-  const current = loadConfig();
+  // The caller loaded this pairing already (its folder's access repaired on
+  // Windows when a command did); only a comparison is read here.
+  const current = loadConfig({ protect: false });
   if (!samePairing(config, current))
     throw new UsageError(null, 'Local pairing changed, so nothing was sent.', 'Retry the command.');
   return current.manifest;
@@ -79,13 +112,14 @@ export async function sealRequest(
   config: Config,
   meta: EnvelopeMeta['request'],
   payload: EnvelopePayload['request'],
-  options: { fresh: boolean },
+  options: { fresh: boolean; signal?: AbortSignal | undefined },
 ): Promise<Envelope> {
-  const manifest = await manifestFor(config, options.fresh);
+  const manifest = await manifestFor(config, options.fresh, options.signal);
+  const { recipientsFor, sealEnvelope } = await cryptography();
   return sealEnvelope({
     purpose: 'request',
     accountId: accountOf(manifest),
-    sender: { id: config.machineId as string, secret: secrets(config) },
+    sender: { id: config.machineId as string, secret: await secrets(config) },
     manifest,
     recipients: recipientsFor('request', manifest),
     meta,
@@ -117,11 +151,12 @@ export async function verifyAnswer(
   // An answer from a device linked after the question needs the newer manifest.
   if (answerEnvelope.manifest > manifest.version) manifest = await manifestFor(config, true);
   let answer: EnvelopePayload['answer'];
+  const { EnvelopeError, openEnvelope } = await cryptography();
   try {
     answer = openEnvelope({
       envelope: answerEnvelope,
       accountId: accountOf(manifest),
-      me: { id: config.machineId as string, encSecrets: [secrets(config).enc] },
+      me: { id: config.machineId as string, encSecrets: [(await secrets(config)).enc] },
       manifest,
       expect: { purpose: 'answer', meta: { kind: 'ask' }, ref: question.envelope.id },
     }).payload;
@@ -134,14 +169,29 @@ export async function verifyAnswer(
   return answer.choice !== undefined ? { choice: answer.choice } : { text: answer.text as string };
 }
 
-/** The `projects` envelope of this computer's recent projects, for its report. */
-export async function sealProjects(config: Config): Promise<Envelope | null> {
+/**
+ * The manifest a caller followed a moment ago (`followManifest` saved it), so
+ * one report seals to and names the same version without asking again.
+ */
+function followedManifest(config: Config): Manifest {
+  const manifest = currentManifest(config);
+  if (!manifest)
+    throw new UsageError(null, 'Local pairing has no verified account history.', REPAIR);
+  return manifest;
+}
+
+/**
+ * The `projects` envelope of this computer's recent projects, sealed to the
+ * manifest the report just followed.
+ */
+export async function sealProjects(config: Config): Promise<Envelope> {
   const projects = recentProjects();
-  const manifest = await manifestFor(config, true);
+  const manifest = followedManifest(config);
+  const { recipientsFor, sealEnvelope } = await cryptography();
   return sealEnvelope({
     purpose: 'projects',
     accountId: accountOf(manifest),
-    sender: { id: config.machineId as string, secret: secrets(config) },
+    sender: { id: config.machineId as string, secret: await secrets(config) },
     manifest,
     recipients: recipientsFor('projects', manifest),
     meta: {},
@@ -151,32 +201,168 @@ export async function sealProjects(config: Config): Promise<Envelope | null> {
   });
 }
 
+const spoolDir = () => join(configDir(), 'project-commands');
+const commandQueue = '/machine/me/project-commands';
+const batchName = /^\d{16}-[\w-]+\.json$/;
+
+/** Even after a successful ack the computer may have stopped before applying the batch. */
+export async function applyWaitingCommands(config: Config): Promise<void> {
+  try {
+    if (takeCommandsWaiting() || readdirSync(spoolDir()).some((name) => batchName.test(name)))
+      await syncProjectCommands(config);
+  } catch {
+    // Project changes must never fail an alert. The next alert or report retries.
+  }
+}
+
+function flushDirectory(directory: string): void {
+  // Node cannot open a directory handle for fsync on Windows. The file itself
+  // is flushed before the same-directory rename on every platform.
+  if (process.platform === 'win32') return;
+  const fd = openSync(directory, 'r');
+  try {
+    fsyncSync(fd);
+  } finally {
+    closeSync(fd);
+  }
+}
+
+/** Keep the legacy sealed array format so a later CLI can finish an interrupted sync. */
+function spool(commands: Envelope[]): string {
+  ensurePrivateStateDirectory(configDir());
+  mkdirSync(spoolDir(), { recursive: true, mode: 0o700 });
+  const name = `${String(Date.now()).padStart(16, '0')}-${randomUUID()}.json`;
+  const path = join(spoolDir(), name);
+  const temporary = `${path}.part`;
+  try {
+    writeFileSync(temporary, JSON.stringify(commands), { mode: 0o600, flag: 'wx', flush: true });
+    renameSync(temporary, path);
+    flushDirectory(spoolDir());
+    flushDirectory(configDir());
+    return path;
+  } finally {
+    rmSync(temporary, { force: true });
+  }
+}
+
 /**
- * Takes the project commands devices queued for this computer and applies
- * those a device of the account signed. Returns how many were applied.
+ * Drain older batches before reading the queue. A failed read, manifest
+ * refresh or settings write stops the drain, so later commands cannot pass
+ * an earlier one and retries cannot accumulate copies of the same batch.
  */
-export async function syncProjectCommands(config: Config, signal?: AbortSignal): Promise<number> {
-  const { commands } = await api<ProjectCommandsResponse>(
-    config,
-    'POST',
-    '/machine/me/project-commands/take',
-    { signal: signal ?? AbortSignal.timeout(3000) },
-  );
-  if (commands.length === 0) return 0;
-  const manifest = await manifestFor(config, true);
-  let applied = 0;
-  for (const envelope of commands) {
+async function* commandBatches(config: Config, signal: AbortSignal) {
+  let names: string[] = [];
+  try {
+    names = readdirSync(spoolDir());
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+  }
+  for (const name of names.sort()) {
+    signal.throwIfAborted();
+    const path = join(spoolDir(), name);
+    // Only this drainer creates .part files. An interrupted write was never acknowledged.
+    if (name.endsWith('.part') && batchName.test(name.slice(0, -5))) rmSync(path, { force: true });
+    if (!batchName.test(name)) continue;
+    let text: string;
     try {
-      const opened = openEnvelope({
-        envelope,
-        accountId: accountOf(manifest),
-        me: { id: config.machineId as string, encSecrets: [secrets(config).enc] },
-        manifest,
-        expect: { purpose: 'project' },
-      });
-      if (applyProjectCommand(opened.envelope.meta.projectKey as string, opened.payload)) applied++;
+      text = readFileSync(path, 'utf8');
     } catch {
-      // Not from a device of the account, or for a project unknown here: ignored.
+      return;
+    }
+    let commands: unknown;
+    try {
+      commands = JSON.parse(text);
+    } catch {
+      // Unrecoverable local corruption. A transient read error above keeps the file.
+    }
+    if (Array.isArray(commands) && commands.length) {
+      yield commands as Envelope[];
+      // Also fence a retry where the earlier save succeeded but its directory
+      // flush failed. Replay protection can skip the write on this pass.
+      flushDirectory(configDir());
+    }
+    rmSync(path, { force: true });
+  }
+
+  signal.throwIfAborted();
+  let response: ProjectCommandBatch;
+  try {
+    response = await api<ProjectCommandBatch>(config, 'GET', commandQueue, {
+      signal,
+      updateLocalSettings: false,
+    });
+  } catch (error) {
+    // Before this route existed, /take would delete the only copy before delivery.
+    if (error instanceof ApiError && error.status === 404) return;
+    throw error;
+  }
+  if (Array.isArray(response.commands) && response.commands.length === 0) return;
+  const { projectCommandBatchSchema } = await import('@greatping/protocol');
+  const batch = projectCommandBatchSchema.safeParse(response);
+  if (!batch.success) throw new Error('Invalid project command batch.');
+  signal.throwIfAborted();
+  followedManifest(config);
+  const commands = batch.data.commands.map((row) => row.envelope);
+  const path = spool(commands);
+  // If either the request or its response is lost, the file stays. A second
+  // delivery has the same signed ids and the settings reject those replays.
+  const body: AckProjectCommandsBody = { ids: batch.data.commands.map((row) => row.id) };
+  await api(config, 'POST', `${commandQueue}/ack`, { body, signal });
+  yield commands;
+  flushDirectory(configDir());
+  rmSync(path, { force: true });
+}
+
+/** Competing hooks skip this sync. All network steps share one deadline. */
+export async function syncProjectCommands(
+  config: Config,
+  signal = AbortSignal.timeout(3000),
+): Promise<number> {
+  return (await withProjectCommandLock(() => drainProjectCommands(config, signal))) ?? 0;
+}
+
+async function drainProjectCommands(config: Config, signal: AbortSignal): Promise<number> {
+  await manifestFor(config, true, signal);
+  let applied = 0;
+  for await (const commands of commandBatches(config, signal)) {
+    let manifest = followedManifest(config);
+    let refreshed = false;
+    const { openEnvelope } = await cryptography();
+    const { enc } = await secrets(config);
+    // In the server's order. Device clocks differ, so the signed times do
+    // not order commands of different devices; applyProjectCommand refuses
+    // replays and lets a late command only hide.
+    for (const envelope of commands) {
+      signal.throwIfAborted();
+      // From a device linked after the manifest was checked: follow it once
+      // more. If that cannot be done now, the batch stays for the next sync;
+      // once followed, a version still ahead names no real manifest.
+      if (envelope?.manifest > manifest.version && !refreshed) {
+        refreshed = true;
+        try {
+          manifest = await manifestFor(config, true, signal);
+        } catch {
+          return applied;
+        }
+      }
+      let opened: ReturnType<typeof openEnvelope<'project'>>;
+      try {
+        opened = openEnvelope({
+          envelope,
+          accountId: accountOf(manifest),
+          me: { id: config.machineId as string, encSecrets: [enc] },
+          manifest,
+          expect: { purpose: 'project' },
+        });
+      } catch {
+        // Not from a device of the account: ignored.
+        continue;
+      }
+      const { meta, id, at, sender } = opened.envelope;
+      // A local failure stops here; the batch stays for the next sync, where
+      // commands already applied are refused as replays.
+      if (applyProjectCommand(meta.projectKey as string, opened.payload, { id, at, sender }))
+        applied++;
     }
   }
   return applied;

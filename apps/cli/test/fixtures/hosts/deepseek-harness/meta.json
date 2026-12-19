@@ -1,0 +1,472 @@
+{
+  "host": "deepseek-harness",
+  "displayName": "DeepSeek Harness (dsh)",
+  "version": "0.2.2-rc.5",
+  "versionNotes": [
+    "npm dist-tags on 2026-12-03: latest=0.2.2-rc.5, next=0.2.2-rc.5, alpha=0.2.3-alpha.3; no non-prerelease version has ever been published (every version is -rc or -alpha)",
+    "SDK server reports serverInfo deepseek-harness-sdk-runtime 0.0.1; ACP agentInfo deepseek-harness-acp 0.0.1",
+    "Cordis framework @deepseek-ai/cordis ~4.1.0; plugin packages peer-pin every @deepseek-ai/dsh-* dependency to the exact dsh version (e.g. 0.2.2-rc.5)"
+  ],
+  "package": "@deepseek-ai/dsh",
+  "installMethod": "npm install --prefix <tmp> --ignore-scripts @deepseek-ai/dsh@0.2.2-rc.5 (681 packages, 1.4 GB incl. libreoffice-kit); install scripts were not needed for headless/sdk/acp",
+  "testedAt": "2026-12-03",
+  "producedBy": "real-run",
+  "platform": "darwin arm64, Node 24.22.3",
+  "config": {
+    "paths": [
+      "$DSH_HOME/cordis.patch.yml (home patch, applies to every profile; DSH_HOME defaults to ~/.dsh)",
+      "$DSH_HOME/profiles/<profile>/cordis.patch.yml (per profile: web, headless, sdk, sdk-minimal, acp; desktop is Electron-owned)",
+      "$DSH_HOME/profiles/<profile>/package.json (dsh.profile.bundles; out-of-tree plugin deps installed by `dsh plugin --profile <p> add <pkg>` through pnpm)",
+      "$DSH_HOME/profiles/<profile>/compatibility.json (version exemptions)",
+      "--patch <file> overlays (per invocation)"
+    ],
+    "format": "YAML patch list (Cordis): `- insert: [{ id, name: <module or absolute path>, config }]`, `- id: <entry> config|disabled`; a config override replaces the whole entry config",
+    "projectFiles": [],
+    "trust": "none: there is no workspace trust step; a plugin is in-process code with full process authority",
+    "pluginResolution": "`name` is an ESM specifier resolved from the profile directory (its node_modules), or an absolute file path; a package from the dsh install dir is NOT found from the profile dir (ERR_MODULE_NOT_FOUND observed). A failed import is a startup warning (`dsh: warning: 1 entry did not activate`) and the agent still runs.",
+    "versionGate": "`dsh plugin add` and profile startup enforce engines.dsh or the DSH peer ranges for profile dependencies; an entry inserted by absolute path in a patch is not checked (the lab logger had no package.json and loaded) — a pinned GreatPing plugin must check the runtime version itself"
+  },
+  "hooks": {
+    "kind": "in-process Cordis plugin (no command hooks in the default build)",
+    "events": [
+      "session/event (emit, every appended session-log event; carries approval/asked, approval/decided, approval/policy, tool/call, tool/result, turn/start, turn/end, subagent/descriptor, hook/invoked, hook/result, ...)",
+      "session/created",
+      "session/disposed",
+      "agent/created",
+      "agent/disposed",
+      "agent/status (idle|running)",
+      "agent/error",
+      "agent/turn-stopping (serial)",
+      "agent/inbox/inserted|claimed|discarded",
+      "tools/result",
+      "approval/request (waterfall, answerer chain)",
+      "user-questions/request (waterfall, answerer chain)"
+    ],
+    "observed": [
+      "session/event",
+      "session/created",
+      "session/disposed",
+      "agent/created",
+      "agent/disposed",
+      "agent/status",
+      "agent/error",
+      "agent/turn-stopping",
+      "agent/inbox/inserted",
+      "agent/inbox/claimed",
+      "tools/result",
+      "approval/request",
+      "user-questions/request"
+    ],
+    "delivery": "sync in-process: emit listeners run inline on the agent loop (session/event observers are wrapped so a throw or rejection is only logged); waterfall listeners are part of the decision chain — a throwing approval/request listener yields `unavailable`, which denies the tool (fail closed). Observe session/event only.",
+    "timeoutDefault": null,
+    "timeoutField": null,
+    "outputSemantics": "emit listeners return nothing; a waterfall listener that returns an outcome instead of calling next() answers the approval (must never be done by GreatPing)",
+    "commandHookBridge": "@deepseek-ai/dsh-hooks-claude-code (and dsh-hooks-codex), separate opt-in packages, mounted explicitly with configPath: SessionStart, UserPromptSubmit, PreToolUse, PostToolUse, Stop, SubagentStart, SubagentStop only; no PermissionRequest, Notification, SessionEnd or StopFailure; command hooks run serially and synchronously, default timeout 600000 ms"
+  },
+  "sessionIdField": "session.id (session/event first argument) / agent.sessionId; headless: `session-<uuid>`, ACP: `<uuid>`, SDK: the client-chosen string, subagent child: `<uuid>`",
+  "timestampField": "event.time (epoch ms, per session-log event) and event.seq (per-session monotonic); emits other than session/event carry none",
+  "cwdField": "tool/result data.meta.cwd; the session working directory (no per-event cwd)",
+  "envMarkers": [
+    {
+      "name": "DSH_SHELL",
+      "valueShape": "1",
+      "inHookEnv": false,
+      "leaksToShellTool": true,
+      "notes": "set for every command the bash tool runs; not set in Claude-bridge hook processes"
+    },
+    {
+      "name": "DSH_SESSION_ID",
+      "valueShape": "session id",
+      "inHookEnv": false,
+      "leaksToShellTool": true
+    },
+    {
+      "name": "DSH_PROFILE",
+      "valueShape": "profile name",
+      "inHookEnv": false,
+      "leaksToShellTool": true
+    },
+    {
+      "name": "DSH_PROFILE_DIR",
+      "valueShape": "<path>",
+      "inHookEnv": false,
+      "leaksToShellTool": true
+    },
+    {
+      "name": "DSH_HOME",
+      "valueShape": "<path>",
+      "inHookEnv": false,
+      "leaksToShellTool": true
+    },
+    {
+      "name": "DSH_INSTALL_DIR",
+      "valueShape": "<path>",
+      "inHookEnv": false,
+      "leaksToShellTool": true
+    },
+    {
+      "name": "DSH_NODE_EXECUTABLE",
+      "valueShape": "<path>",
+      "inHookEnv": false,
+      "leaksToShellTool": true
+    },
+    {
+      "name": "DSH_USER_AGENT_SUFFIX",
+      "valueShape": "string",
+      "inHookEnv": false,
+      "leaksToShellTool": false,
+      "notes": "set in the dsh process itself only"
+    },
+    {
+      "name": "CLAUDE_PROJECT_DIR",
+      "valueShape": "<path>",
+      "inHookEnv": true,
+      "leaksToShellTool": false,
+      "notes": "set only for Claude-bridge hook processes, exactly as Claude Code does: not a dsh marker"
+    }
+  ],
+  "events": [
+    {
+      "file": "01-finished-turn.start.json",
+      "event": "session/event:turn/start",
+      "scenario": "finished",
+      "sequence": 1,
+      "notes": "turn opens"
+    },
+    {
+      "file": "02-finished-agent.turn-stopping.json",
+      "event": "agent/turn-stopping",
+      "scenario": "finished",
+      "sequence": 2,
+      "notes": "serial, awaited; fires only for a turn about to end normally (not on error or abort)"
+    },
+    {
+      "file": "03-finished-turn.end.json",
+      "event": "session/event:turn/end",
+      "scenario": "finished",
+      "sequence": 3,
+      "notes": "reason.kind completed = finished turn"
+    },
+    {
+      "file": "04-finished-agent.status.json",
+      "event": "agent/status",
+      "scenario": "finished",
+      "sequence": 4,
+      "notes": "running -> idle"
+    },
+    {
+      "file": "05-permission-approved-approval.policy.json",
+      "event": "session/event:approval/policy",
+      "scenario": "permission-approved",
+      "sequence": 5,
+      "notes": "session policy ask (default)"
+    },
+    {
+      "file": "06-permission-approved-tool.call.json",
+      "event": "session/event:tool/call",
+      "scenario": "permission-approved",
+      "sequence": 6,
+      "notes": "bash with sandbox_permissions escalation"
+    },
+    {
+      "file": "07-permission-approved-approval.asked.json",
+      "event": "session/event:approval/asked",
+      "scenario": "permission-approved",
+      "sequence": 7,
+      "notes": "audit event, logged BEFORE the answerer chain runs"
+    },
+    {
+      "file": "08-permission-approved-approval.request.json",
+      "event": "approval/request",
+      "scenario": "permission-approved",
+      "sequence": 8,
+      "notes": "waterfall payload as an answerer sees it; observe-only, never hook it"
+    },
+    {
+      "file": "09-permission-approved-approval.decided.json",
+      "event": "session/event:approval/decided",
+      "scenario": "permission-approved",
+      "sequence": 9,
+      "notes": "allowed-once, 3 s after asked (client answered)"
+    },
+    {
+      "file": "10-permission-approved-tool.result.json",
+      "event": "session/event:tool/result",
+      "scenario": "permission-approved",
+      "sequence": 10,
+      "notes": "tool ran after approval"
+    },
+    {
+      "file": "11-permission-denied-approval.asked.json",
+      "event": "session/event:approval/asked",
+      "scenario": "permission-denied",
+      "sequence": 11,
+      "notes": ""
+    },
+    {
+      "file": "12-permission-denied-approval.decided.json",
+      "event": "session/event:approval/decided",
+      "scenario": "permission-denied",
+      "sequence": 12,
+      "notes": "rejected"
+    },
+    {
+      "file": "13-permission-denied-tool.result.json",
+      "event": "session/event:tool/result",
+      "scenario": "permission-denied",
+      "sequence": 13,
+      "notes": "isError true, error.code SANDBOX_ESCALATION_REJECTED"
+    },
+    {
+      "file": "14-permission-denied-turn.end.json",
+      "event": "session/event:turn/end",
+      "scenario": "permission-denied",
+      "sequence": 14,
+      "notes": "turn still completes normally after a denial"
+    },
+    {
+      "file": "15-permission-cancelled-by-client-approval.decided.json",
+      "event": "session/event:approval/decided",
+      "scenario": "permission-cancelled-by-client",
+      "sequence": 15,
+      "notes": "cancelled (SDK client answered cancelled)"
+    },
+    {
+      "file": "16-question-answered-tool.call.json",
+      "event": "session/event:tool/call",
+      "scenario": "question-answered",
+      "sequence": 16,
+      "notes": "ask_user_question tool call: the ONLY session-log trace of a question opening"
+    },
+    {
+      "file": "17-question-answered-user-questions.request.json",
+      "event": "user-questions/request",
+      "scenario": "question-answered",
+      "sequence": 17,
+      "notes": "waterfall payload; observe-only"
+    },
+    {
+      "file": "18-question-answered-tool.result.json",
+      "event": "session/event:tool/result",
+      "scenario": "question-answered",
+      "sequence": 18,
+      "notes": "answer batch; closes the question"
+    },
+    {
+      "file": "19-question-dismissed-tool.result.json",
+      "event": "session/event:tool/result",
+      "scenario": "question-dismissed",
+      "sequence": 19,
+      "notes": "isError, error.code ASK_CANCELLED"
+    },
+    {
+      "file": "20-api-error-agent.error.json",
+      "event": "agent/error",
+      "scenario": "api-error",
+      "sequence": 20,
+      "notes": "LlmError with code; fires before turn/end"
+    },
+    {
+      "file": "21-api-error-turn.end.json",
+      "event": "session/event:turn/end",
+      "scenario": "api-error",
+      "sequence": 21,
+      "notes": "reason.kind error; no agent/turn-stopping before it"
+    },
+    {
+      "file": "22-subagent-tool.call.json",
+      "event": "session/event:tool/call",
+      "scenario": "subagent",
+      "sequence": 22,
+      "notes": "parent calls subagent tool"
+    },
+    {
+      "file": "23-subagent-subagent.descriptor.json",
+      "event": "session/event:subagent/descriptor",
+      "scenario": "subagent",
+      "sequence": 23,
+      "notes": "first event of a CHILD session: marks it as a subagent"
+    },
+    {
+      "file": "24-subagent-approval.policy.json",
+      "event": "session/event:approval/policy",
+      "scenario": "subagent",
+      "sequence": 24,
+      "notes": "children get policy never: no human prompt"
+    },
+    {
+      "file": "25-subagent-turn.end.json",
+      "event": "session/event:turn/end",
+      "scenario": "subagent",
+      "sequence": 25,
+      "notes": "parent turn 1 completes while the child still runs"
+    },
+    {
+      "file": "26-subagent-approval.asked.json",
+      "event": "session/event:approval/asked",
+      "scenario": "subagent",
+      "sequence": 26,
+      "notes": "child asks"
+    },
+    {
+      "file": "27-subagent-approval.decided.json",
+      "event": "session/event:approval/decided",
+      "scenario": "subagent",
+      "sequence": 27,
+      "notes": "rejected at once by policy never; no waterfall"
+    },
+    {
+      "file": "28-subagent-turn.start.json",
+      "event": "session/event:turn/start",
+      "scenario": "subagent",
+      "sequence": 28,
+      "notes": "parent turn 2 starts by itself on the child settlement notice"
+    },
+    {
+      "file": "29-session-end-agent.disposed.json",
+      "event": "agent/disposed",
+      "scenario": "session-end",
+      "sequence": 29,
+      "notes": "on SDK shutdown / process exit"
+    },
+    {
+      "file": "30-session-end-session.disposed.json",
+      "event": "session/disposed",
+      "scenario": "session-end",
+      "sequence": 30,
+      "notes": ""
+    },
+    {
+      "file": "31-interrupt-during-approval-approval.asked.json",
+      "event": "session/event:approval/asked",
+      "scenario": "interrupt-during-approval",
+      "sequence": 31,
+      "notes": "ACP session/request_permission sent to the client"
+    },
+    {
+      "file": "32-interrupt-during-approval-approval.decided.json",
+      "event": "session/event:approval/decided",
+      "scenario": "interrupt-during-approval",
+      "sequence": 32,
+      "notes": "cancelled, logged at the moment of session/cancel (before the client answered)"
+    },
+    {
+      "file": "33-interrupt-during-approval-tool.result.json",
+      "event": "session/event:tool/result",
+      "scenario": "interrupt-during-approval",
+      "sequence": 33,
+      "notes": "isError"
+    },
+    {
+      "file": "34-interrupt-during-approval-turn.end.json",
+      "event": "session/event:turn/end",
+      "scenario": "interrupt-during-approval",
+      "sequence": 34,
+      "notes": "reason aborted, cause user"
+    },
+    {
+      "file": "35-interrupt-streaming-turn.end.json",
+      "event": "session/event:turn/end",
+      "scenario": "interrupt-streaming",
+      "sequence": 35,
+      "notes": "reason aborted, cause user; no agent/turn-stopping"
+    },
+    {
+      "file": "36-headless-no-answerer-approval.asked.json",
+      "event": "session/event:approval/asked",
+      "scenario": "headless-no-answerer",
+      "sequence": 36,
+      "notes": "asked although no human channel exists"
+    },
+    {
+      "file": "37-headless-no-answerer-approval.request.json",
+      "event": "approval/request",
+      "scenario": "headless-no-answerer",
+      "sequence": 37,
+      "notes": "dispatched to an empty chain"
+    },
+    {
+      "file": "38-headless-no-answerer-approval.decided.json",
+      "event": "session/event:approval/decided",
+      "scenario": "headless-no-answerer",
+      "sequence": 38,
+      "notes": "unavailable within 1 ms"
+    },
+    {
+      "file": "39-headless-policy-never-approval.policy.json",
+      "event": "session/event:approval/policy",
+      "scenario": "headless-policy-never",
+      "sequence": 39,
+      "notes": "--approval-policy never"
+    },
+    {
+      "file": "40-headless-policy-never-approval.asked.json",
+      "event": "session/event:approval/asked",
+      "scenario": "headless-policy-never",
+      "sequence": 40,
+      "notes": "still logged"
+    },
+    {
+      "file": "41-headless-policy-never-approval.decided.json",
+      "event": "session/event:approval/decided",
+      "scenario": "headless-policy-never",
+      "sequence": 41,
+      "notes": "rejected in the same ms; the approval/request waterfall is NOT dispatched"
+    },
+    {
+      "file": "42-bridge-claude-code-SessionStart.json",
+      "event": "claude-code-bridge:SessionStart",
+      "scenario": "bridge-permission-approved",
+      "sequence": 42,
+      "notes": "stdin of a command hook run by the opt-in @deepseek-ai/dsh-hooks-claude-code bridge (not loaded by default)"
+    },
+    {
+      "file": "43-bridge-claude-code-UserPromptSubmit.json",
+      "event": "claude-code-bridge:UserPromptSubmit",
+      "scenario": "bridge-permission-approved",
+      "sequence": 43,
+      "notes": "stdin of a command hook run by the opt-in @deepseek-ai/dsh-hooks-claude-code bridge (not loaded by default)"
+    },
+    {
+      "file": "44-bridge-claude-code-PreToolUse.json",
+      "event": "claude-code-bridge:PreToolUse",
+      "scenario": "bridge-permission-approved",
+      "sequence": 44,
+      "notes": "stdin of a command hook run by the opt-in @deepseek-ai/dsh-hooks-claude-code bridge (not loaded by default)"
+    },
+    {
+      "file": "45-bridge-claude-code-PostToolUse.json",
+      "event": "claude-code-bridge:PostToolUse",
+      "scenario": "bridge-permission-approved",
+      "sequence": 45,
+      "notes": "stdin of a command hook run by the opt-in @deepseek-ai/dsh-hooks-claude-code bridge (not loaded by default)"
+    },
+    {
+      "file": "46-bridge-claude-code-Stop.json",
+      "event": "claude-code-bridge:Stop",
+      "scenario": "bridge-permission-approved",
+      "sequence": 46,
+      "notes": "stdin of a command hook run by the opt-in @deepseek-ai/dsh-hooks-claude-code bridge (not loaded by default)"
+    }
+  ],
+  "closings": {
+    "permission": "session/event approval/decided with the same data.id (allowed-once | rejected | cancelled | unavailable). Logged at the decision, before the tool runs; on a user interrupt it is logged as cancelled at the moment of the cancel even if the client has not answered yet. Followed by tool/result (same callId) and eventually turn/end.",
+    "question": "session/event tool/result whose toolCallId is the ask_user_question (or exit_plan_mode) callId: an answer batch, or isError with error.code ASK_CANCELLED (dismissed); turn/end aborted on interrupt. Timed questions (mode: timed, not the shipped default) return {pending:true} and close later with a user/message carrying the batch.",
+    "input": "none: MCP elicitation is unsupported by dsh-mcp-client",
+    "finished": "session/event turn/end reason.kind completed (also blocked, max-tokens); agent/status idle follows. A parent turn that spawned a continuable subagent completes before the child and a new turn starts by itself when the child settles.",
+    "error": "agent/error then turn/end reason.kind error {error:{message,code}}",
+    "interrupt": "turn/end reason {kind:aborted, reason:{kind:user}} (other causes: parent, hook, disposed); no agent/turn-stopping",
+    "sessionEnd": "agent/disposed + session/disposed at shutdown (SDK shutdown, ACP disconnect, headless exit); the Web profile keeps sessions resident"
+  },
+  "gaps": [
+    "Web UI and Desktop (the human interactive surfaces) were not driven: no browser automation in this lab, Desktop is a separate Electron app. Whether approval/request waits when no Web client is attached is unverified.",
+    "No TUI ships in the npm package (`dsh --profile tui` is only a custom-profile example), so there is no Esc/Ctrl-C keystroke path; interrupts were driven through ACP session/cancel.",
+    "Timed ask_user_question (pending result, late reply via user/message) not exercised; shipped presets use the blocking schema.",
+    "Escalation was the only approval path exercised (bash sandbox_permissions); other approval askers (plugin_manager, dynamic Cordis plugins, auto-review) not exercised.",
+    "Claude-bridge payloads captured only in the SDK profile run (b-* sessions)."
+  ],
+  "notes": [
+    "Fixture file shape: { listener, session|payload|request, event? }. `$live` objects (Session, Agent, AbortSignal) are projections of live runtime objects: only id/sessionId/status/aborted are real fields. session/event fixtures hold the event object exactly as appended (type, seq, time, data, surfaceOp?, sourceEventSeqs?).",
+    "bridge-claude-code-*.json are the exact stdin JSON of the opt-in Claude Code hook bridge: transcript_path is always \"\" and tool names are dsh names (bash, read, write, edit, ask_user_question)."
+  ]
+}

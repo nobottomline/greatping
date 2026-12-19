@@ -1,23 +1,25 @@
 import process from 'node:process';
-import { LIMITS } from '@greatping/protocol';
+import { LIMITS } from '@greatping/protocol/constants';
 import { McpServer } from '@modelcontextprotocol/server';
-import { serveStdio } from '@modelcontextprotocol/server/stdio';
+import { StdioServerTransport, serveStdio } from '@modelcontextprotocol/server/stdio';
 import { z } from 'zod';
 import { ApiError } from './api';
-import {
-  askQuestion,
-  changePause,
-  getAgentStatus,
-  hostFromClientName,
-  type Origin,
-  sendNotice,
-} from './operations';
+import { UsageError } from './commands/usage';
+import { profileOf } from './integrations/hosts';
+import type { Origin } from './operations';
 import { VERSION } from './version';
+
+const hostIdSchema = z.string().regex(/^[a-z][a-z0-9-]{1,31}$/);
+const loadOperations = () => import('./operations');
 
 const errorSchema = z.object({ status: z.literal('error'), code: z.string(), message: z.string() });
 function failure(error: unknown) {
   const message =
-    error instanceof Error ? error.message : 'GreatPing could not complete the operation.';
+    error instanceof UsageError && error.hint
+      ? `${error.message} ${error.hint}`
+      : error instanceof Error
+        ? error.message
+        : 'GreatPing could not complete the operation.';
   return {
     content: [{ type: 'text' as const, text: message }],
     structuredContent: {
@@ -53,9 +55,16 @@ export function createMcpServer(): McpServer {
         'GreatPing sends phone alerts and separate phone questions. Native host questions and approvals stay in the host. Installed hooks already alert for native prompts; do not duplicate those alerts. Use notify for requested outcome alerts, or a generic native-prompt alert only when automatic hooks are unavailable. Use ask_user only when the user explicitly wants to answer a separate GreatPing question on a device. Pause or resume alerts only at the user’s request. Never include secrets, credentials, private file contents or code in messages. Installation, pairing, repair and removal are managed through the CLI.',
     },
   );
-  /** The agent this server runs for, from the name its MCP client reports. */
-  const origin = (): Origin => ({
-    host: hostFromClientName(server.server.getClientVersion()?.name),
+  // Some stdio clients report a library name, not the host (Vibe: "mcp").
+  // GreatPing's registration can instead identify its own server process.
+  const configuredHost = profileOf(process.env.GREATPING_MCP_HOST ?? '')?.alertHost as
+    | Origin['host']
+    | undefined;
+  /** The agent this server runs for, by its registration or MCP client name. */
+  const origin = async (): Promise<Origin> => ({
+    host:
+      configuredHost ??
+      (await loadOperations()).hostFromClientName(server.server.getClientVersion()?.name),
     cwd: process.cwd(),
   });
   server.registerTool(
@@ -65,7 +74,7 @@ export function createMcpServer(): McpServer {
         'Send a requested alert to the paired devices. Success means GreatPing queued the notification; it does not confirm device delivery. Omit message for a generic attention alert. Does not answer or approve native host prompts. Do not duplicate installed automatic hooks.',
       inputSchema: z.object({
         message: z.string().trim().min(1).max(LIMITS.bodyMaxLength).optional(),
-        title: z.string().trim().min(1).max(100).optional(),
+        title: z.string().trim().min(1).max(LIMITS.titleMaxLength).optional(),
       }),
       outputSchema: z.union([
         z.object({ requestId: z.string(), status: z.enum(['accepted', 'paused']) }),
@@ -75,11 +84,12 @@ export function createMcpServer(): McpServer {
     },
     async ({ message, title }, ctx) => {
       try {
+        const { sendNotice } = await loadOperations();
         const value = await sendNotice(
           message ?? 'Agent needs your attention. Please return to your computer.',
           title,
           ctx.mcpReq.signal,
-          origin(),
+          await origin(),
         );
         return result(
           { ...value },
@@ -127,10 +137,11 @@ export function createMcpServer(): McpServer {
     async ({ question, choices, allowText, timeoutSeconds }, ctx) => {
       let settled = false;
       try {
+        const { askQuestion } = await loadOperations();
         const value = await askQuestion(question, choices ?? [], timeoutSeconds, {
           allowText,
           signal: ctx.mcpReq.signal,
-          origin: origin(),
+          origin: await origin(),
         });
         settled = true;
         return result(
@@ -178,7 +189,7 @@ export function createMcpServer(): McpServer {
           ),
           plugins: z.array(
             z.object({
-              id: z.enum(['claude', 'codex', 'opencode', 'pi', 'cursor']),
+              id: hostIdSchema,
               status: z.enum(['absent', 'disabled', 'unconfigured', 'ready', 'broken', 'unknown']),
               version: z.string().nullable(),
               finished: z.boolean(),
@@ -214,6 +225,7 @@ export function createMcpServer(): McpServer {
     },
     async (_args, ctx) => {
       try {
+        const { getAgentStatus } = await loadOperations();
         const value = await getAgentStatus(ctx.mcpReq.signal);
         return result({ ...value }, `GreatPing connection: ${value.connection}.`);
       } catch (error) {
@@ -234,6 +246,7 @@ export function createMcpServer(): McpServer {
     },
     async ({ durationSeconds }, ctx) => {
       try {
+        const { changePause } = await loadOperations();
         const value = await changePause(durationSeconds, ctx.mcpReq.signal);
         return result({ ...value }, 'Alerts from this computer are paused.');
       } catch (error) {
@@ -251,6 +264,7 @@ export function createMcpServer(): McpServer {
     },
     async (_args, ctx) => {
       try {
+        const { changePause } = await loadOperations();
         const value = await changePause(null, ctx.mcpReq.signal);
         return result({ ...value }, 'Alerts from this computer are enabled.');
       } catch (error) {
@@ -261,6 +275,47 @@ export function createMcpServer(): McpServer {
   return server;
 }
 
-export function startMcp(): void {
-  void serveStdio(createMcpServer);
+/**
+ * Serves the tools over stdio until the client closes its end, then tears the
+ * connection down. A failure to start rejects, so the command reports it.
+ */
+export async function serveMcp(): Promise<void> {
+  const transport = new StdioServerTransport();
+  let finish!: () => void;
+  const closed = new Promise<void>((resolve) => {
+    finish = resolve;
+  });
+  const handle = serveStdio(createMcpServer, {
+    transport,
+    onerror: () => {
+      if (process.stdout.destroyed || process.stdout.writableEnded) finish();
+    },
+  });
+  const previousClose = transport.onclose;
+  transport.onclose = () => {
+    previousClose?.();
+    finish();
+  };
+  const onEnd = () => finish();
+  process.stdin.once('end', onEnd);
+  process.stdin.once('close', onEnd);
+  process.stdout.once('close', onEnd);
+  process.stdout.once('error', onEnd);
+  try {
+    if (
+      process.stdin.readableEnded ||
+      process.stdin.destroyed ||
+      process.stdout.destroyed ||
+      process.stdout.writableEnded
+    ) {
+      finish();
+    }
+    await closed;
+  } finally {
+    process.stdin.off('end', onEnd);
+    process.stdin.off('close', onEnd);
+    process.stdout.off('close', onEnd);
+    process.stdout.off('error', onEnd);
+    await handle.close().catch(() => {});
+  }
 }

@@ -1,0 +1,7 @@
+{
+  "hook_event_name": "SessionEnd",
+  "session_id": "session-260101-000000-0001",
+  "cwd": "<path>",
+  "project_path": "<path>",
+  "reason": "other"
+}

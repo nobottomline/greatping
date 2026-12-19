@@ -72,6 +72,16 @@ const report: DiagnosticsReport = {
 };
 
 describe('formatDiagnostics', () => {
+  it('tells a silenced request from a paused computer', () => {
+    const request = report.requests[0];
+    if (!request) throw new Error('fixture has a request');
+    const silenced = { ...request, paused: true, pauseReason: 'agent' as const };
+    const paused = { ...request, ref: 'R2', paused: true, pauseReason: 'computer' as const };
+    const text = formatDiagnostics({ ...report, requests: [silenced, paused] }, []);
+    expect(text).toMatch(/R1 .* · silenced · /);
+    expect(text).toMatch(/R2 .* · paused · /);
+  });
+
   it('reads as plain text with UTC times and report references', () => {
     const text = formatDiagnostics(report, ['GreatPing 1.0.0 (30)']);
     expect(text).toContain('Generated 2026-10-16 15:04 UTC · from a device · format 1');

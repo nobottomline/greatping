@@ -1,0 +1,12 @@
+{
+  "input": {
+    "tool": "bash",
+    "sessionID": "ses_fixture25",
+    "callID": "call_fixture26"
+  },
+  "output": {
+    "args": {
+      "command": "<value>"
+    }
+  }
+}

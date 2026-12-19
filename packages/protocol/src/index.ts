@@ -1,32 +1,37 @@
 import { z } from 'zod';
 import {
-  ALERT_HOSTS,
+  ALERT_PROBLEMS,
   type AlertHost,
+  type AlertProblem,
   ATTENTION_REASONS,
   type AttentionReason,
   LIMITS,
+  SILENCEABLE_REASONS,
+  type SilenceableReason,
 } from './constants';
+import type { CeremonyApproval, CeremonyResponse } from './crypto/ceremony';
 import {
   CATEGORY_HINTS,
   type CategoryHint,
   type Envelope,
   envelopeSchema,
+  memberIdSchema,
+  opaqueIdSchema,
 } from './crypto/envelope';
 import type { MemberKeys } from './crypto/keys';
+import { hostIdSchema, silenceableHostIdSchema } from './host-id';
 
+export * from './app-update';
 export * from './constants';
+export type { CeremonyApproval, CeremonyResponse } from './crypto/ceremony';
 export {
   CATEGORY_HINTS,
   type CategoryHint,
   type Envelope,
   type EnvelopePurpose,
 } from './crypto/envelope';
+export { hostIdSchema, silenceableHostIdSchema } from './host-id';
 export * from './links';
-
-export const PROTOCOL_VERSION = '0.1.0';
-
-/** The hosted service; the CLI and store builds use only this origin. */
-export const SERVICE_ORIGIN = 'https://api.greatping.com';
 
 // ---------------------------------------------------------------------------
 // Core types
@@ -86,13 +91,27 @@ export interface Device {
   model: string | null;
   osVersion: string | null;
   appVersion: string | null;
+  /** Absent on Workers before device capability reporting. */
+  openHostIds?: boolean;
   notifications: NotificationState;
   hasPushToken: boolean;
   appLock: boolean | null;
   alertCategories: AlertCategory[];
   breakThroughFocus: boolean;
+  /**
+   * The device rings with the urgent sound when a blocking alert stays
+   * unopened (docs/urgent-alerts.md). Absent from servers before urgent alerts.
+   */
+  urgentAlerts?: boolean;
   /** Push notifications on this device include project labels. */
   projectsInNotifications: boolean;
+  /**
+   * Push notifications on this device name the computer an alert came from:
+   * under the title when the account has several, and as the title of the
+   * command's own alerts. Off, they never name it. Absent from servers before
+   * Computer Names.
+   */
+  computersInNotifications?: boolean;
   /** When this device stays silent; alerts still reach its inbox. */
   quietHours: QuietHours | null;
   /**
@@ -100,6 +119,12 @@ export interface Device {
    * Alerts still reach its inbox, and security notices are never paused.
    */
   alertsPausedUntil: number | null;
+  /**
+   * The device that paused this one from elsewhere in the account, while the
+   * pause lasts; null when the device paused itself or is not paused. Absent
+   * from servers before remote pauses.
+   */
+  alertsPausedBy?: string | null;
   /** IANA time zone the device last reported; quiet hours follow it. */
   timeZone: string | null;
   approvedByDeviceId: string | null;
@@ -117,7 +142,7 @@ export interface Device {
  * about itself; it is informational and grants nothing.
  */
 export interface HostIntegration {
-  /** "claude-code" or "codex". */
+  /** A protocol host id, e.g. "claude-code" or "qwen-code". */
   id: string;
   /**
    * Automatic alerts from the host's hooks: `ok` when installed and pointing at a
@@ -132,7 +157,55 @@ export interface HostIntegration {
   skill: boolean;
   /** Last time one of the host's GreatPing hooks ran on the computer. */
   lastHookAt: number | null;
+  /*
+   * Detail from newer CLIs; each field is absent from older ones and means
+   * "unknown" then. Paths, commands and error text never travel here.
+   */
+  /** How GreatPing is connected: hooks in the host's settings, a host plugin, or a native adapter. */
+  integration?: HostIntegrationKind | undefined;
+  /**
+   * Which attention alerts the installed integration raises, by reason:
+   * `on`, `off` (the host could, but this installation does not) or
+   * `unsupported` (the host offers no event for it).
+   */
+  coverage?: HostCoverage | undefined;
+  /** GreatPing's MCP tools: registered and working, registered but broken, or not registered. */
+  mcpState?: 'ok' | 'broken' | 'off' | undefined;
+  /**
+   * Turned off inside the host (Gemini CLI `/hooks`, a disabled plugin). `hooks`
+   * is then `broken`, so apps that predate this field never call it working.
+   */
+  disabled?: boolean | undefined;
+  /**
+   * The last alert the integration sent: accepted by GreatPing, or why it did
+   * not reach it. Acceptance is not delivery to a device.
+   */
+  lastAlert?: HostAlertAttempt | null | undefined;
+  /**
+   * The host's command or app was found on the computer. False for a host
+   * GreatPing is set up for whose own program is missing (removed, or only
+   * another product's folder), so devices can suggest removing the setup.
+   */
+  installed?: boolean | undefined;
 }
+
+export type HostIntegrationKind = 'hooks' | 'plugin' | 'adapter';
+export type HostCoverageState = 'on' | 'off' | 'unsupported';
+export type HostCoverage = { [R in AttentionReason]?: HostCoverageState | undefined };
+
+export interface HostAlertAttempt {
+  at: number;
+  outcome: 'accepted' | 'failed';
+  problem: AlertProblem | null;
+}
+
+/**
+ * Alert kinds silenced for each host of a computer, shared by every device of
+ * the account like the computer's timings. A silenced attention alert is still
+ * listed, but alerts nobody; explicit questions, messages and security notices
+ * are never silenced.
+ */
+export type SilencedAlerts = Partial<Record<string, SilenceableReason[]>>;
 
 export interface Machine {
   id: string;
@@ -145,6 +218,17 @@ export interface Machine {
   integrations: string[];
   /** Per-host detail reported by newer CLIs; empty for older ones. */
   hosts: HostIntegration[];
+  /**
+   * Hosts installed on the computer that GreatPing is not set up for, by
+   * protocol id. Kept out of `hosts`, so apps that predate it never list them.
+   * Absent from servers and CLIs before it.
+   */
+  availableHosts?: string[];
+  /**
+   * Alert kinds silenced per host (`SilencedAlerts`). Always present on servers
+   * that support silencing, so an app offers the switches only when it is.
+   */
+  silencedAlerts?: SilencedAlerts;
   pairedByDeviceId: string | null;
   createdAt: number;
   lastSeenAt: number | null;
@@ -176,11 +260,12 @@ export interface Machine {
  * How one computer reaches one device.
  * - first: alerted immediately
  * - standard: alerted after the computer's escalation wait (or immediately without a first device)
- * - backup: alerted only by the reminder
+ * - backup: alerted by the reminder, or at once when no first or standard device
+ *   can take an alert that escalates (paused, quiet hours, notifications off)
  * - off: never notified; the request still appears in the inbox
  */
-export type RouteMode = 'first' | 'standard' | 'backup' | 'off';
-export const ROUTE_MODES: readonly RouteMode[] = ['first', 'standard', 'backup', 'off'];
+export const ROUTE_MODES = ['first', 'standard', 'backup', 'off'] as const;
+export type RouteMode = (typeof ROUTE_MODES)[number];
 
 export interface Route {
   machineId: string;
@@ -197,7 +282,16 @@ export type AccountEventType =
   | 'machine.removed'
   | 'machine.unpaired'
   | 'machine.renamed'
+  | 'device.renamed'
   | 'routing.changed';
+
+/**
+ * Event types added after the first app builds. Builds before them crash on a
+ * type they do not know, so `GET /events` lists these only to a client that
+ * names them in `include` (docs/compatibility.md). A new type joins this list.
+ */
+export const OPT_IN_EVENT_TYPES = ['device.renamed'] as const satisfies readonly AccountEventType[];
+export type OptInEventType = (typeof OPT_IN_EVENT_TYPES)[number];
 
 /** Security activity: membership and routing changes, kept for 90 days. */
 export interface AccountEvent {
@@ -233,6 +327,8 @@ export interface ProjectRef {
   key: string;
 }
 
+export type PauseReason = 'computer' | 'agent';
+
 export interface PingRequest {
   id: string;
   accountId: string;
@@ -244,7 +340,7 @@ export interface PingRequest {
    */
   kind: RequestKind;
   category: AlertCategory;
-  host: AlertHost;
+  host: string;
   /** Why the host needs the user; attention alerts only. */
   reason: AttentionReason | null;
   /** Opaque id of the host's chat session; one open attention alert per thread. */
@@ -263,12 +359,24 @@ export interface PingRequest {
   /** The answer, sealed by the answering device to the computer and every device. */
   answerEnvelope: Envelope | null;
   answeredByDeviceId: string | null;
+  /**
+   * The device that cleared it from the inbox: a waiting alert that needed no
+   * decision ends `resolved` without the computer (`canDismiss`). Absent when
+   * the computer resolved it, and from servers before clearing.
+   */
+  dismissedByDeviceId?: string;
   createdAt: number;
   expiresAt: number;
   ackedAt: number | null;
   answeredAt: number | null;
   /** Created while the computer's alerts were paused: listed, but no device was alerted. */
   paused?: boolean;
+  /**
+   * Why a paused request alerted nobody: the computer's pause, or its host's
+   * alert kind was silenced. Absent from servers before silencing (read it as
+   * `computer`).
+   */
+  pauseReason?: PauseReason;
   /** When the request stopped waiting; absent while it is pending. */
   finishedAt?: number;
   /**
@@ -292,14 +400,42 @@ export type PushData =
        * What the server says about the request, so the iOS extension can check
        * it against the envelope's signed fields as the app does.
        */
-      host: AlertHost;
+      host: string;
       reason: AttentionReason | null;
       projectKey: string | null;
       createdAt: number;
-      /** The source of an alert from the command itself (`alertSource`). */
+      /**
+       * The computer the request belongs to. Devices show the content only when
+       * that computer signed it; absent from Workers before it was added, when
+       * devices read the request instead (Android) or keep the generic text (iOS).
+       */
+      machineId?: string;
+      /**
+       * The computer's current name: the source of an alert from the command
+       * itself (`alertSource`), and the line under the title with `showMachine`.
+       * Empty for a device that turned Computer Names off.
+       */
       machineName: string;
+      /**
+       * Whether the account has several computers, so the alert names this one
+       * under its title (`describeRequest` with `withComputer`); false for a
+       * device that turned Computer Names off. Absent from Workers before it
+       * was added.
+       */
+      showMachine?: boolean;
       /** The content for this device to open; left out when the push would be too large. */
       envelope?: Envelope;
+      /**
+       * A ring of an urgent alert (docs/urgent-alerts.md): the device shows
+       * it with the urgent sound. Absent on every other push.
+       */
+      urgent?: true;
+      /** Which ring of the alert this is, from 0; with `urgent`. */
+      ring?: number;
+      /** Other blocking alerts of the account waiting unopened; with `urgent`. */
+      waiting?: number;
+      /** Until when the ring may sound (epoch ms); a later delivery posts no ring. With `urgent`. */
+      ringUntil?: number;
     }
   | { type: 'resolved'; requestId: string; status: RequestStatus }
   /** Another device opened the request; its alert can be cleared here. */
@@ -358,11 +494,22 @@ const deviceDescriptionSchema = {
   model: z.string().max(80).optional(),
   osVersion: z.string().max(40).optional(),
   appVersion: z.string().max(40).optional(),
+  openHostIds: z.boolean().optional(),
 };
+
+/**
+ * An Expo push token, the only kind the service sends to
+ * (`ExponentPushToken[…]`). The shape and the bound keep anything else out of
+ * the stored device record.
+ */
+const pushTokenSchema = z
+  .string()
+  .max(200)
+  .regex(/^Expo(?:nent)?PushToken\[[\x21-\x5c\x5e-\x7e]+\]$/, 'not an Expo push token');
 
 export const registerDeviceBodySchema = z.object({
   ...deviceDescriptionSchema,
-  pushToken: z.string().optional(),
+  pushToken: pushTokenSchema.optional(),
   /** Optional account-wide product analytics; existing clients remain opted out. */
   analyticsEnabled: z.boolean().optional(),
 });
@@ -377,11 +524,12 @@ export interface RegisterDeviceResponse {
 /** A device updates only itself. */
 export const updateDeviceBodySchema = z.object({
   name: z.string().trim().min(1).max(50).optional(),
-  pushToken: z.string().nullable().optional(),
+  pushToken: pushTokenSchema.nullable().optional(),
   type: z.enum(['phone', 'tablet']).optional(),
   model: z.string().max(80).optional(),
   osVersion: z.string().max(40).optional(),
   appVersion: z.string().max(40).optional(),
+  openHostIds: z.boolean().optional(),
   notifications: z.enum(['enabled', 'denied', 'unavailable', 'unknown']).optional(),
   appLock: z.boolean().optional(),
   alertCategories: z
@@ -389,7 +537,9 @@ export const updateDeviceBodySchema = z.object({
     .max(4)
     .optional(),
   breakThroughFocus: z.boolean().optional(),
+  urgentAlerts: z.boolean().optional(),
   projectsInNotifications: z.boolean().optional(),
+  computersInNotifications: z.boolean().optional(),
   quietHours: z
     .strictObject({
       start: z.number().int().min(0).max(1439),
@@ -405,6 +555,17 @@ export const updateDeviceBodySchema = z.object({
   alertsPausedUntil: z.number().int().positive().nullable().optional(),
 });
 export type UpdateDeviceBody = z.infer<typeof updateDeviceBodySchema>;
+
+/**
+ * Pauses or resumes the notifications of any device in the account, for
+ * example a tablet left at home. It withholds no more than turning that
+ * device Off for every computer, and it ends on its own. A timestamp within
+ * the pause limit, or null to resume.
+ */
+export const pauseDeviceBodySchema = z.strictObject({
+  until: z.number().int().positive().nullable(),
+});
+export type PauseDeviceBody = z.infer<typeof pauseDeviceBodySchema>;
 
 export interface MeResponse {
   accountId: string;
@@ -427,6 +588,8 @@ export interface MeResponse {
 
 /** The account's plan (docs/monetization.md). Server data; the server enforces it. */
 export interface AccountPlan {
+  /** Last broker check applied to this account. Absent before the first check or on older services. */
+  billingRevision?: number;
   tier: 'free' | 'pro';
   /** 'store': a subscription or purchase; 'grant': given by GreatPing. Null while free. */
   source: 'store' | 'grant' | null;
@@ -483,6 +646,18 @@ export const updateMachineBodySchema = z.object({
 export type UpdateMachineBody = z.infer<typeof updateMachineBodySchema>;
 
 /**
+ * A device silences or restores one alert kind of one host on a computer
+ * (`PUT /machines/:id/silenced-alerts`). One switch per call, so two devices
+ * changing different switches never overwrite each other.
+ */
+export const silenceAlertBodySchema = z.object({
+  host: silenceableHostIdSchema,
+  reason: z.enum(SILENCEABLE_REASONS),
+  silenced: z.boolean(),
+});
+export type SilenceAlertBody = z.infer<typeof silenceAlertBodySchema>;
+
+/**
  * A computer's recent projects as it last reported them: a `projects`
  * envelope the devices open (folder names, names set from a device, hidden).
  * The server only stores it.
@@ -492,6 +667,40 @@ export interface ListMachineProjectsResponse {
   reportedAt: number | null;
 }
 
+/** One agent's share of a computer's activity summary. */
+export interface MachineActivityHost {
+  /** Protocol host id, e.g. "claude-code"; `other` for unnamed tools. */
+  host: string;
+  alerts: number;
+  /** Alerts that needed a decision (`needsDecision`): permissions, questions, input, GreatPing questions. */
+  decisions: number;
+}
+
+/**
+ * What a computer's alerts amounted to over the last `LIMITS.activityDays`
+ * days, built from routing metadata only (docs/activity-summary.md). Every
+ * alert created in the window counts, whatever its state; a removed alert
+ * row cannot be in it, because rows outlive the window.
+ */
+export interface MachineActivity {
+  /** Alerts created at or after this time are counted. */
+  since: number;
+  days: number;
+  alerts: number;
+  /** Alerts that needed a decision. */
+  decisions: number;
+  /** Alerts no device was notified of: the computer was paused or the agent's kind silenced. */
+  quiet: number;
+  /**
+   * Median milliseconds from a decision's creation until it ended by an
+   * answer or the agent moving on (`answered`, `resolved`); null below
+   * `LIMITS.activityMinWaits` such decisions.
+   */
+  typicalWaitMs: number | null;
+  /** Per agent, most alerts first; agents without alerts in the window are left out. */
+  hosts: MachineActivityHost[];
+}
+
 /**
  * A device renames or hides a project: a `project` envelope queued for the
  * computer, which applies it to its own settings (docs/e2e-encryption.md).
@@ -499,19 +708,33 @@ export interface ListMachineProjectsResponse {
 export const projectCommandBodySchema = z.strictObject({ envelope: envelopeSchema });
 export type ProjectCommandBody = z.infer<typeof projectCommandBodySchema>;
 
-/** Queued project commands, returned once to the computer and then deleted. */
+/** A queue row is distinct from the signed envelope, which may be submitted twice. */
+const projectCommandId = z.string().regex(/^pc_[a-z0-9]{20}$/);
+export const projectCommandBatchSchema = z.strictObject({
+  commands: z
+    .array(
+      z.strictObject({
+        id: projectCommandId,
+        envelope: envelopeSchema.refine((envelope) => envelope.purpose === 'project'),
+      }),
+    )
+    .max(LIMITS.projectCommandsMax)
+    .refine((rows) => new Set(rows.map((row) => row.id)).size === rows.length),
+});
+export type ProjectCommandBatch = z.infer<typeof projectCommandBatchSchema>;
+
+export const ackProjectCommandsBodySchema = z.strictObject({
+  ids: z.array(projectCommandId).min(1).max(LIMITS.projectCommandsMax),
+});
+export type AckProjectCommandsBody = z.infer<typeof ackProjectCommandsBodySchema>;
+
+/** Legacy POST /take returns bare envelopes and consumes them in the same call. */
 export interface ProjectCommandsResponse {
   commands: Envelope[];
 }
 
-/**
- * Sent with every request a computer creates: how many project commands wait
- * for it, so it fetches them at once instead of with its next hourly report.
- */
-export const PROJECT_COMMANDS_HEADER = 'x-greatping-project-commands';
-
 export const updateRouteBodySchema = z.object({
-  mode: z.enum(['first', 'standard', 'backup', 'off']),
+  mode: z.enum(ROUTE_MODES),
 });
 export type UpdateRouteBody = z.infer<typeof updateRouteBodySchema>;
 
@@ -519,21 +742,50 @@ export interface UpdateRouteResponse {
   routes: Route[];
 }
 
+// A value a later CLI adds to one of these enums drops only that field, never the report.
+const lenient = <T extends z.ZodType>(schema: T) => schema.optional().catch(undefined);
+const coverageState = z.enum(['on', 'off', 'unsupported']);
+
 export const hostIntegrationSchema = z.object({
-  id: z.string().min(1).max(40),
+  id: hostIdSchema,
   hooks: z.enum(['ok', 'broken', 'off']),
   finished: z.boolean(),
   mcp: z.boolean(),
   skill: z.boolean(),
   lastHookAt: z.number().int().nonnegative().nullable(),
+  integration: lenient(z.enum(['hooks', 'plugin', 'adapter'])),
+  coverage: lenient(
+    z.object({
+      permission: lenient(coverageState),
+      question: lenient(coverageState),
+      input: lenient(coverageState),
+      finished: lenient(coverageState),
+      error: lenient(coverageState),
+    }),
+  ),
+  mcpState: lenient(z.enum(['ok', 'broken', 'off'])),
+  disabled: lenient(z.boolean()),
+  installed: lenient(z.boolean()),
+  lastAlert: z
+    .object({
+      at: z.number().int().nonnegative(),
+      outcome: z.enum(['accepted', 'failed']),
+      problem: z.enum(ALERT_PROBLEMS).nullable(),
+    })
+    .nullable()
+    .optional()
+    .catch(undefined),
 });
 
 const machineDescriptionSchema = {
   osVersion: z.string().max(60).optional(),
   arch: z.string().max(20).optional(),
   cliVersion: z.string().max(40).optional(),
-  integrations: z.array(z.string().max(40)).max(10).optional(),
-  hosts: z.array(hostIntegrationSchema).max(10).optional(),
+  integrations: z.array(z.string().max(40)).max(LIMITS.reportHostsMax).optional(),
+  /** Always the full list of configured hosts when present. */
+  hosts: z.array(hostIntegrationSchema).max(LIMITS.reportHostsMax).optional(),
+  /** Installed hosts GreatPing is not set up for, by protocol id; sent with `hosts`. */
+  availableHosts: z.array(hostIdSchema).max(LIMITS.reportHostsMax).optional(),
 };
 
 /** A computer reports its own description; it cannot change routing or its name. */
@@ -560,13 +812,6 @@ export interface PauseMachineResponse {
 }
 
 /**
- * Sent with every request a computer creates: its current project-label mode,
- * so a change made on a device reaches the computer with its next alert
- * instead of its next hourly report.
- */
-export const PROJECT_LABELS_HEADER = 'x-greatping-project-labels';
-
-/**
  * A computer chooses whether it labels its alerts with project folder names.
  * It only decides what it sends itself, so, like a pause, it grants nothing.
  */
@@ -587,7 +832,6 @@ export interface ProjectLabelsResponse {
 
 const base64url = (bytes: number) =>
   z.string().regex(new RegExp(`^[A-Za-z0-9_-]{${Math.ceil((bytes * 4) / 3)}}$`));
-const memberIdSchema = z.string().regex(/^[\w-]{1,64}$/);
 const publicKeySchema = z.strictObject({
   alg: z.string().max(20),
   key: z.string().max(200),
@@ -633,19 +877,6 @@ const sessionSchema = base64url(16);
  * only then does the device sign the version adding it and approve with `A`
  * (M4); the initiator accepts with `D` (M5).
  */
-
-/** The approving device's share and identity, relayed to the initiator. */
-export interface CeremonyResponse {
-  share: string;
-  accountId: string;
-  deviceId: string;
-}
-
-/** The approving device's approval, relayed to the initiator. */
-export interface CeremonyApproval {
-  manifestHash: string;
-  tag: string;
-}
 
 /** M2: the approving device answers the session of a lookup. */
 export const ceremonyRespondBodySchema = z.strictObject({
@@ -701,6 +932,8 @@ export type PostManifestBody = z.infer<typeof postManifestBodySchema>;
 export interface ManifestsResponse {
   /** Versions after the requested one, oldest first. */
   manifests: ManifestPayload[];
+  /** Present when the caller requested a page with `limit`: true if newer versions follow. */
+  hasMore?: boolean;
 }
 
 /** Removing a member of a keyed account comes with the version that removes it. */
@@ -857,9 +1090,12 @@ export interface MachineMeResponse {
   devices: Array<{ id: string; name: string; type: DeviceType; mode: RouteMode }>;
 }
 
-/** Hashes and keys a computer derives locally; never raw session ids or paths. */
-const opaqueId = z.string().regex(/^[A-Za-z0-9_-]{8,64}$/, 'expected an opaque id');
-const hostSchema = z.enum(ALERT_HOSTS);
+/**
+ * A host's own time of an event, in ms on the computer's clock. The server
+ * compares it only with other such times of the same computer, never with
+ * its own clock.
+ */
+const hostTime = z.number().int().min(1).max(8.64e15);
 export const createRequestBodySchema = z.discriminatedUnion('kind', [
   /**
    * A native prompt or finished turn observed by a hook. The server keeps one
@@ -868,12 +1104,12 @@ export const createRequestBodySchema = z.discriminatedUnion('kind', [
    */
   z.strictObject({
     kind: z.literal('attention'),
-    host: hostSchema,
+    host: hostIdSchema,
     reason: z.enum(ATTENTION_REASONS),
-    thread: opaqueId,
+    thread: opaqueIdSchema,
     /** Identifies one prompt within the thread across retries and integrations. */
-    correlation: opaqueId,
-    projectKey: opaqueId.optional(),
+    correlation: opaqueIdSchema,
+    projectKey: opaqueIdSchema.optional(),
     /** Only with a project label (Folder name mode): the label is its whole content. */
     envelope: envelopeSchema.optional(),
     timeoutSec: z.number().int().min(10).max(LIMITS.attentionTimeoutSec).optional(),
@@ -882,12 +1118,21 @@ export const createRequestBodySchema = z.discriminatedUnion('kind', [
      * so the alert skips the presence delay.
      */
     away: z.boolean().optional(),
+    /**
+     * When the host reported the prompt. With it, alerts are ordered by the
+     * host's time, not by arrival: a closing dated after it ends it however
+     * late it arrives, and an older prompt of the thread never replaces a
+     * newer one's alert.
+     */
+    at: hostTime.optional(),
   }),
   z.strictObject({
     kind: z.literal('ask'),
-    host: hostSchema,
-    thread: opaqueId.optional(),
-    projectKey: opaqueId.optional(),
+    host: hostIdSchema,
+    thread: opaqueIdSchema.optional(),
+    projectKey: opaqueIdSchema.optional(),
+    /** Identifies one question across client retries and cancel-by-key. */
+    idempotencyKey: opaqueIdSchema.optional(),
     hint: z.enum(CATEGORY_HINTS),
     envelope: envelopeSchema,
     timeoutSec: z.number().int().min(10).max(LIMITS.attentionTimeoutSec).optional(),
@@ -895,26 +1140,99 @@ export const createRequestBodySchema = z.discriminatedUnion('kind', [
   }),
   z.strictObject({
     kind: z.literal('notify'),
-    host: hostSchema,
-    thread: opaqueId.optional(),
-    projectKey: opaqueId.optional(),
+    host: hostIdSchema,
+    thread: opaqueIdSchema.optional(),
+    projectKey: opaqueIdSchema.optional(),
     envelope: envelopeSchema,
     timeoutSec: z.number().int().min(10).max(LIMITS.attentionTimeoutSec).optional(),
   }),
 ]);
 export type CreateRequestBody = z.infer<typeof createRequestBodySchema>;
 
-/** Closes attention alerts of a thread: one prompt, or every open one without a correlation. */
-export const resolveRequestBodySchema = z.strictObject({
-  host: hostSchema,
-  thread: opaqueId,
-  correlation: opaqueId.optional(),
-});
+/**
+ * Closes attention alerts of a thread: one prompt, or every open one without a
+ * correlation. With `before` (the host's time of the closing event), only
+ * alerts the host reported before that time close, and the closing is kept
+ * for a day, so an alert of an earlier prompt that arrives later ends at
+ * once instead of alerting. An alert reported at the very same time stays:
+ * one event may close the turn and report its end.
+ */
+export const resolveRequestBodySchema = z
+  .strictObject({
+    host: hostIdSchema,
+    thread: opaqueIdSchema,
+    correlation: opaqueIdSchema.optional(),
+    before: hostTime.optional(),
+    /**
+     * Without a correlation: only the thread's prompts (permission, question,
+     * input), not a turn's finished or error alert. A tool result ends the
+     * prompts, and a session that ended by itself ends them at once but a
+     * turn's alert only when the turn ended a few seconds before it.
+     */
+    prompts: z.literal(true).optional(),
+    /**
+     * For delayed retries: require a valid `before` bound (refusing missing or
+     * far-future timestamps instead of stripping the bound) and close only
+     * alerts whose recorded host time is strictly before `before`.
+     */
+    strictBefore: z.boolean().optional(),
+  })
+  // `prompts` scopes a thread's closing; a prompt's own closing has none.
+  .refine((body) => !(body.prompts && body.correlation))
+  // `strictBefore` requires a `before` bound.
+  .refine((body) => !(body.strictBefore && body.before === undefined));
 export type ResolveRequestBody = z.infer<typeof resolveRequestBodySchema>;
 
 export interface ResolveRequestResponse {
   /** Open alerts this call closed. */
   resolved: number;
+}
+
+/** Cancels an explicit question created with `idempotencyKey` (`POST /v1/requests/cancel-by-key`). */
+export const cancelByKeyBodySchema = z.strictObject({
+  idempotencyKey: opaqueIdSchema,
+});
+export type CancelByKeyBody = z.infer<typeof cancelByKeyBodySchema>;
+
+/**
+ * Clears the waiting requests a device sees that need no decision
+ * (`canDismiss`), of one computer or all of them, created at or before
+ * `before` (a `createdAt` the device has listed), so an alert that arrives
+ * while the person decides is kept. Each call ends a bounded batch, newest
+ * first; pass the response's `next` as `after` until it is null.
+ */
+export const dismissRequestsBodySchema = z.strictObject({
+  before: z.number().int().nonnegative(),
+  machineId: z.string().min(1).max(64).optional(),
+  /** `next` of the previous call: continue after the requests it read. */
+  after: z
+    .string()
+    .regex(/^\d{1,16}\.[A-Za-z0-9_]{1,64}$/)
+    .optional(),
+});
+export type DismissRequestsBody = z.infer<typeof dismissRequestsBodySchema>;
+
+export interface DismissRequestsResponse {
+  /** Requests this device has cleared among those the call read. */
+  cleared: string[];
+  /** Pass as `after` to continue; null when nothing older matches. */
+  next: string | null;
+}
+
+/**
+ * Clears every waiting alert that needs no decision (`canDismiss`) created at
+ * or before `before`, of one computer or all (`POST /v1/requests/clear`). The
+ * service accepts it at once and clears in the background, so it finishes
+ * even if the app closes; meanwhile the inbox lists no alert it covers.
+ */
+export const clearRequestsBodySchema = z.strictObject({
+  before: z.number().int().nonnegative(),
+  machineId: z.string().min(1).max(64).optional(),
+});
+export type ClearRequestsBody = z.infer<typeof clearRequestsBodySchema>;
+
+export interface ClearRequestsResponse {
+  clearing: { id: string; before: number; machineId: string | null };
 }
 
 /**
@@ -968,10 +1286,6 @@ export type AnswerBody = z.infer<typeof answerSchema>;
 // Helpers
 // ---------------------------------------------------------------------------
 
-export function normalizeUserCode(raw: string): string {
-  return raw.toUpperCase().replace(/[^A-Z0-9]/g, '');
-}
-
 export const HOST_NAMES: Record<AlertHost, string> = {
   'claude-code': 'Claude Code',
   codex: 'Codex',
@@ -979,9 +1293,34 @@ export const HOST_NAMES: Record<AlertHost, string> = {
   opencode: 'OpenCode',
   pi: 'Pi',
   'gemini-cli': 'Gemini CLI',
+  'qwen-code': 'Qwen Code',
+  copilot: 'GitHub Copilot',
+  antigravity: 'Antigravity',
+  devin: 'Devin',
+  'kimi-code': 'Kimi Code',
+  qoder: 'Qoder',
+  codebuddy: 'CodeBuddy',
+  trae: 'TRAE',
+  kilo: 'Kilo Code',
+  'deepseek-harness': 'DeepSeek Harness',
+  vibe: 'Mistral Vibe',
+  crush: 'Crush',
+  junie: 'Junie',
+  droid: 'Factory Droid',
+  zcode: 'ZCode',
+  'trae-cli': 'TRAE CLI',
   cli: 'Terminal',
   other: 'Agent',
 };
+
+/** Only catalog entries are names. Unknown ids never supply display text. */
+export function hostName(id: string): string {
+  return HOST_NAMES[catalogHost(id)];
+}
+
+export function catalogHost(id: string): AlertHost {
+  return Object.hasOwn(HOST_NAMES, id) ? (id as AlertHost) : 'other';
+}
 
 /** What an attention alert says; the server and the app render the same words. */
 export const REASON_TEXT: Record<AttentionReason, string> = {
@@ -1002,6 +1341,16 @@ export function needsDecision(req: Pick<PingRequest, 'category'>): boolean {
 }
 
 /**
+ * Whether a device may clear a waiting request from the inbox: a finished
+ * turn, an error or a message waits for nobody, so clearing it ends it for
+ * every device. A decision or question stays until it is handled, since the
+ * agent or the command is still blocked on it.
+ */
+export function canDismiss(req: Pick<PingRequest, 'category' | 'status'>): boolean {
+  return req.status === 'pending' && !needsDecision(req);
+}
+
+/**
  * What a device read from a request's envelope that changes how it is shown.
  * Without it (not opened, not addressed, or nothing sealed) an alert shows only
  * what the server knows.
@@ -1017,8 +1366,10 @@ export function alertSource(
   req: Pick<PingRequest, 'host' | 'machineName'>,
   projectLabel?: string | null,
 ): string {
-  // The GreatPing command itself has no agent name; the computer is the source.
-  const origin = req.host === 'cli' ? req.machineName || 'Computer' : HOST_NAMES[req.host];
+  // The GreatPing command itself has no agent name; the computer is the source,
+  // or "Terminal" without a name (a device that hides computer names gets none).
+  // A host this build does not know yet (from a newer CLI) is named generically.
+  const origin = req.host === 'cli' ? req.machineName || HOST_NAMES.cli : hostName(req.host);
   return projectLabel ? `${origin} · ${projectLabel}` : origin;
 }
 
@@ -1027,23 +1378,39 @@ export function alertSource(
  * and what it needs, or the question or message an agent sent. Without it, the
  * generic text the server can render, which never contains content. Without
  * `withProject`, the label is left out (devices that hide project names in
- * notifications).
+ * notifications). With `withComputer` (the account has several computers), the
+ * computer's name is the subtitle, a line of its own that the system truncates,
+ * so a long name never pushes the agent, project or question title out; the
+ * command's own alerts are then titled "Terminal" like any other source.
  */
 export function describeRequest(
   req: Pick<PingRequest, 'kind' | 'host' | 'reason' | 'machineName'>,
   content?: RequestContent | null,
-  options: { withProject?: boolean } = {},
-): { title: string; body: string } {
+  options: { withProject?: boolean; withComputer?: boolean } = {},
+): { title: string; body: string; subtitle?: string } {
   const label = options.withProject !== false ? content?.projectLabel : undefined;
-  const source = alertSource(req, label);
+  // One line: a name with a line break or a tab must not reshape the alert.
+  const computer = options.withComputer ? req.machineName.replace(/\s+/g, ' ').trim() : '';
+  const source =
+    computer && req.host === 'cli'
+      ? [HOST_NAMES.cli, label].filter(Boolean).join(' · ')
+      : alertSource(req, label);
+  const text = (title: string, body: string) =>
+    computer ? { title, subtitle: computer, body } : { title, body };
   if (req.kind === 'attention') {
-    return { title: source, body: req.reason ? REASON_TEXT[req.reason] : 'Needs your attention' };
+    return text(source, req.reason ? REASON_TEXT[req.reason] : 'Needs your attention');
   }
-  if (content?.body) return { title: content.title ?? source, body: content.body };
-  return {
-    title: source,
-    body: req.kind === 'ask' ? 'Has a question for you' : 'Sent you a message',
-  };
+  if (content?.body) return text(content.title ?? source, content.body);
+  return text(source, req.kind === 'ask' ? 'Has a question for you' : 'Sent you a message');
+}
+
+/**
+ * The line an urgent ring adds about the account's other blocking alerts
+ * (docs/urgent-alerts.md), or null when none wait.
+ */
+export function waitingLine(waiting: number | undefined): string | null {
+  if (!waiting || waiting < 1 || !Number.isSafeInteger(waiting)) return null;
+  return waiting === 1 ? '1 more decision is waiting' : `${waiting} more decisions are waiting`;
 }
 
 /**
@@ -1096,6 +1463,8 @@ export interface DiagnosticsDevice {
   pushToken: boolean;
   alertCategories: AlertCategory[];
   breakThroughFocus: boolean;
+  /** Urgent alerts are on; absent from servers before them. */
+  urgentAlerts?: boolean;
   paused: boolean;
   /** `now` when its quiet hours apply at the time of the report. */
   quietHours: 'off' | 'on' | 'now';
@@ -1141,6 +1510,8 @@ export interface DiagnosticsRequest {
   status: RequestStatus;
   stage: EscalationStage;
   paused: boolean;
+  /** Why a paused request alerted nobody; absent from servers before silencing. */
+  pauseReason?: PauseReason;
   createdAt: number;
   /** Opened on a device; not proof that a notification was shown. */
   ackedAt: number | null;

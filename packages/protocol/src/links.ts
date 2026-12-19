@@ -46,15 +46,6 @@ export function buildCodeLink(kind: CodeLinkKind, code: string): string {
   return `${SITE_ORIGIN}${CODE_LINK_PATHS[kind]}#${checkedCode(code)}`;
 }
 
-/**
- * The older `greatping://pair?code=ABCD-EFGH`, for a QR that a device whose
- * scanner predates site links may still have to read.
- */
-export function buildSchemeCodeLink(kind: CodeLinkKind, code: string): string {
-  const exact = checkedCode(code);
-  return `greatping://${kind}?code=${exact.slice(0, 4)}-${exact.slice(4)}`;
-}
-
 /** The QR a computer shows for `greatping login`. */
 export const buildPairDeepLink = (code: string) => buildCodeLink('pair', code);
 

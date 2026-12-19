@@ -1,0 +1,38 @@
+{
+  "listener": "session/event",
+  "session": {
+    "$live": "Session",
+    "id": "00000000-0000-4000-9000-000000000010"
+  },
+  "event": {
+    "type": "tool/result",
+    "seq": 17,
+    "time": 1767225603106,
+    "data": {
+      "turn": 1,
+      "step": 1,
+      "message": {
+        "role": "tool",
+        "source": {
+          "kind": "tool",
+          "callId": "call_fixture17"
+        },
+        "toolCallId": "call_fixture17",
+        "content": [
+          {
+            "type": "text",
+            "text": "<text>"
+          }
+        ],
+        "isError": true,
+        "id": "00000000-0000-4000-8000-000000000018"
+      },
+      "error": {
+        "name": "AbortError",
+        "code": "ABORTED"
+      }
+    },
+    "sourceEventSeqs": [14],
+    "surfaceOp": "append"
+  }
+}

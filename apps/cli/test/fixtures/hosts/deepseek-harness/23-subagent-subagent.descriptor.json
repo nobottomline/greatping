@@ -1,0 +1,20 @@
+{
+  "listener": "session/event",
+  "session": {
+    "$live": "Session",
+    "id": "00000000-0000-4000-9000-000000000009"
+  },
+  "event": {
+    "type": "subagent/descriptor",
+    "seq": 0,
+    "time": 1767225615591,
+    "data": {
+      "version": 3,
+      "mode": "continuable",
+      "provider": "spawn",
+      "label": "<text>",
+      "agentProvider": "fixture",
+      "agentModel": "fixture-model"
+    }
+  }
+}

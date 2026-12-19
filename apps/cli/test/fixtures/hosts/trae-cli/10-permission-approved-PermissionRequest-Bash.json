@@ -1,0 +1,17 @@
+{
+  "session_id": "00000000-0000-4000-8000-000000000005",
+  "thread_name": "<text>",
+  "session_name": "<text>",
+  "transcript_path": "<path>",
+  "cwd": "<path>",
+  "turn_id": "00000000-0000-4000-8000-000000000007",
+  "hook_event_name": "PermissionRequest",
+  "model": "model-id",
+  "permission_mode": "default",
+  "tool_name": "Bash",
+  "tool_input": {
+    "command": "<value>",
+    "description": "<value>"
+  },
+  "tool_use_id": "call_fixture8"
+}

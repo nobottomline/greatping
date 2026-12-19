@@ -1,0 +1,20 @@
+{
+  "session_id": "00000000-0000-4000-8000-000000000024",
+  "transcript_path": "<path>",
+  "cwd": "<path>",
+  "hook_event_name": "PostToolUse",
+  "tool_name": "DeferExecuteTool",
+  "tool_input": {
+    "toolName": "<value>",
+    "params": {}
+  },
+  "tool_response": "<value>",
+  "call_id": "call_fixture25",
+  "tool_use_id": "call_fixture25",
+  "agent_type": "cli",
+  "permission_mode": "default",
+  "client": "CLI",
+  "version": "2.188.1",
+  "generation_id": "fixture26",
+  "model": "custom-local:fixture-model"
+}

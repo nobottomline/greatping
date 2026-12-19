@@ -1,8 +1,8 @@
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
-import { findAllOnPath, findOnPath } from './integrations/executables';
+import { findAllOnPath, findOnPath, windowsSystemProgram } from './integrations/executables';
 
 type Manager = 'npm' | 'pnpm' | 'yarn' | 'bun' | 'vite-plus' | 'volta';
 export interface Installation {
@@ -134,8 +134,13 @@ export function detectInstallation(
   }
   const volta = env.VOLTA_HOME || join(home, '.volta');
   if (inside(root, join(volta, 'tools', 'image', 'packages'))) {
+    const voltaBin = join(volta, 'bin');
     const stable =
-      candidate && resolve(candidate) === resolve(join(volta, 'bin', 'greatping'))
+      candidate &&
+      (process.platform === 'win32'
+        ? same(dirname(candidate), voltaBin) &&
+          /^greatping(?:\.(?:exe|cmd|bat))?$/i.test(basename(candidate))
+        : resolve(candidate) === resolve(join(voltaBin, 'greatping')))
         ? candidate
         : null;
     return owned(
@@ -260,6 +265,10 @@ export function managerOutput(
       );
       return;
     }
+    if (signal?.aborted) {
+      reject(signal.reason ?? new Error('The package-manager command was aborted.'));
+      return;
+    }
     const child = spawn(
       batch ? `"${executable}"` : executable,
       batch ? args.map((value) => `"${value}"`) : args,
@@ -270,27 +279,62 @@ export function managerOutput(
       },
     );
     let output = '';
+    let settled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const stopChild = () => {
+      if (process.platform === 'win32' && child.pid) {
+        try {
+          spawnSync(windowsSystemProgram('taskkill.exe'), ['/PID', String(child.pid), '/T', '/F'], {
+            stdio: 'ignore',
+            windowsHide: true,
+            timeout: 5000,
+          });
+          return;
+        } catch {
+          // Fall back to direct signal if taskkill is unavailable.
+        }
+      }
+      child.kill('SIGTERM');
+    };
+    const settle = (fn: () => void) => {
+      if (settled) return;
+      settled = true;
+      if (timer !== undefined) clearTimeout(timer);
+      signal?.removeEventListener('abort', onAbort);
+      fn();
+    };
+    const onAbort = () => {
+      stopChild();
+      settle(() => reject(signal?.reason ?? new Error('The package-manager command was aborted.')));
+    };
     child.stdout.on('data', (chunk) => {
       output = (output + chunk).slice(-8192);
     });
     child.stderr.resume();
-    const timer = setTimeout(() => {
-      child.kill('SIGTERM');
-      reject(new Error('The package-manager command timed out.'));
-    }, timeoutMs);
     child.once('error', () => {
-      clearTimeout(timer);
-      reject(new Error('Could not start the package manager.'));
+      settle(() => reject(new Error('Could not start the package manager.')));
     });
-    child.once('exit', (code) => {
-      clearTimeout(timer);
-      if (code === 0) resolveOutput(output.trim());
-      else
-        reject(
-          new Error(
-            'The package-manager command failed. Retry using the original package manager.',
-          ),
-        );
+    child.once('close', (code) => {
+      settle(() => {
+        if (code === 0) resolveOutput(output.trim());
+        else
+          reject(
+            new Error(
+              'The package-manager command failed. Retry using the original package manager.',
+            ),
+          );
+      });
     });
+    timer = setTimeout(() => {
+      stopChild();
+      settle(() => reject(new Error('The package-manager command timed out.')));
+    }, timeoutMs);
+    if (signal) {
+      if (signal.aborted) {
+        onAbort();
+        return;
+      }
+      signal.addEventListener('abort', onAbort, { once: true });
+    }
   });
 }

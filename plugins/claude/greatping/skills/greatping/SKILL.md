@@ -5,11 +5,11 @@ description: Reach the user's phone through GreatPing. Use when the user asks to
 
 # GreatPing
 
-GreatPing sends alerts from this computer to the user's paired phone or tablet. It is a preview: if pairing or the app is unavailable, say so rather than working around it. It is driven by the `greatping` command (or GreatPing's MCP tools, when the host has them).
+GreatPing sends alerts from this computer to the user's paired phone or tablet. If pairing or the app is unavailable, report it and let the user pair the computer. It is driven by the `greatping` command (or GreatPing's MCP tools, when the host has them).
 
 ## What already happens automatically
 
-Claude Code hooks can alert for native questions, permission prompts and MCP input dialogs, and clear the alert when that prompt closes. Completion alerts are optional. Codex hooks cover completed turns and session cleanup; they do not automatically cover native questions or permissions. The OpenCode native adapter covers questions, permissions and finished root sessions. The Pi native extension covers blocking extension UI prompts and settled runs, including print/RPC modes. Cursor IDE's native plugin covers successful completed turns and cleanup; native question/approval waiting and Agent CLI plugin loading are not qualified. Other hosts have only the capabilities documented for their integration.
+Claude Code hooks can alert for native questions, permission prompts and MCP input dialogs, and clear the alert when that prompt closes. Completion alerts are optional. Codex hooks cover completed turns, its question tool (Plan mode) and session cleanup; they do not cover native approvals. The OpenCode native adapter covers questions, permissions and finished root sessions. The Pi native extension covers blocking extension UI prompts and settled runs, including print/RPC modes. Cursor IDE's native plugin covers successful completed turns and cleanup; native question/approval waiting and Agent CLI plugin loading are not qualified. Antigravity hooks cover its question and permission-request tools and finished turns, not its tool approvals. Gemini CLI, Qwen Code and GitHub Copilot CLI hooks cover their approval prompts and finished turns (Gemini's and Qwen's questions, Copilot's MCP forms). Other hosts have only the capabilities documented for their integration.
 
 A saved pairing can belong to another service after a CLI build changes; preserve it and report the mismatch instead of redirecting credentials. `get_status` exposes `pairingProblem` and the last alert attempt; service acceptance still does not confirm phone display.
 
@@ -19,7 +19,7 @@ Do not duplicate an automatic alert for a capability that is active. For uncover
 
 ## Tools
 
-Prefer GreatPing's MCP tools when the host lists them (`notify`, `ask_user`, `get_status`, `pause_alerts`, `resume_alerts` from the `greatping` server). They run outside the agent sandbox, so they work where shell commands have no network access. Pi exposes the same operations as `greatping_notify`, `greatping_ask_user`, `greatping_get_status`, `greatping_pause_alerts` and `greatping_resume_alerts`; prefer these native tools when available. Otherwise use the CLI:
+Prefer GreatPing's MCP tools when the host lists them (`notify`, `ask_user`, `get_status`, `pause_alerts`, `resume_alerts` from the `greatping` server). The host starts them as a local process, so they often work where sandboxed shell commands have no network access; delivery still needs that process to reach the GreatPing service. Pi exposes the same operations as `greatping_notify`, `greatping_ask_user`, `greatping_get_status`, `greatping_pause_alerts` and `greatping_resume_alerts`; prefer these native tools when available. Otherwise use the CLI:
 
 | Goal | MCP tool | CLI fallback |
 |---|---|---|
@@ -31,7 +31,7 @@ Prefer GreatPing's MCP tools when the host lists them (`notify`, `ask_user`, `ge
 | Check pairing and integrations | `get_status` | `greatping status` |
 | Diagnose or repair | — | `greatping doctor` (`--fix` to repair hooks) |
 
-`ask` prints the answer to stdout; `--json` returns `requestId`, `status`, `paused` and an optional `answer`. Exit code `2` means the question ended without an answer. CLI choices use comma-separated text; MCP choices are an array. A notification marked `accepted` was accepted by the service; phone delivery is not confirmed.
+`ask` prints the answer to stdout; `--json` returns `requestId`, `status`, `paused` and an optional `answer`. Exit code `2` means the question ended without an answer. CLI choices use comma-separated text; MCP choices are an array. With MCP choices the user may also answer in their own words unless you set `allowText: false`; with CLI `--choices`, own words need `--allow-text`. A notification marked `accepted` was accepted by the service; phone delivery is not confirmed.
 
 ## When to use it
 

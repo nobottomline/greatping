@@ -1,0 +1,10 @@
+{
+  "session_id": "00000000-0000-4000-8000-000000000001",
+  "transcript_path": "<path>",
+  "cwd": "<path>",
+  "permission_mode": "off",
+  "hook_event_name": "UserPromptSubmit",
+  "message_id": "00000000-0000-4000-8000-000000000002",
+  "prompt": "<prompt>",
+  "has_images": false
+}

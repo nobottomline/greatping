@@ -21,16 +21,25 @@
     "test:quality": "node --test scripts/quality/*.test.mjs",
     "plugins:build": "node scripts/build-agent-plugins.mjs",
     "plugins:check": "node scripts/build-agent-plugins.mjs --check",
-    "plugins:test": "node --test scripts/agent-plugins.test.mjs scripts/native-adapters.test.mjs",
+    "plugins:test": "pnpm -F greatping build && node --test scripts/agent-plugins.test.mjs scripts/native-adapters.test.mjs",
     "plugins:test:hosts": "pnpm -F greatping build && node scripts/verify-agent-plugins.mjs",
-    "plugins:test:native": "pnpm -F greatping build && node scripts/verify-native-adapters.mjs"
+    "plugins:test:native": "pnpm -F greatping build && node scripts/verify-native-adapters.mjs",
+    "plugins:test:opencode2": "pnpm -F greatping build && node scripts/verify-opencode2.mjs",
+    "plugins:test:kilo": "pnpm -F greatping build && node scripts/verify-kilo.mjs",
+    "plugins:test:deepseek-harness": "pnpm -F greatping build && node scripts/verify-deepseek-harness.mjs",
+    "plugins:test:claude": "pnpm -F greatping build && node scripts/verify-claude.mjs",
+    "plugins:test:codex": "pnpm -F greatping build && node scripts/verify-codex.mjs",
+    "plugins:test:qwen": "pnpm -F greatping build && node scripts/verify-qwen.mjs",
+    "plugins:test:copilot": "pnpm -F greatping build && node scripts/verify-copilot.mjs",
+    "plugins:test:gemini": "pnpm -F greatping build && node scripts/verify-gemini.mjs",
+    "plugins:test:antigravity": "pnpm -F greatping build && node scripts/verify-antigravity.mjs"
   },
   "devDependencies": {
-    "@biomejs/biome": "^2.5.15",
-    "oxlint": "1.87.0",
-    "oxlint-tsgolint": "7.0.2003",
+    "@biomejs/biome": "^2.6.8",
+    "oxlint": "1.94.0",
+    "oxlint-tsgolint": "7.0.2007",
     "typescript": "~5.9.3",
-    "knip": "6.39.0"
+    "knip": "6.45.1"
   },
   "packageManager": "pnpm@10.33.0"
 }

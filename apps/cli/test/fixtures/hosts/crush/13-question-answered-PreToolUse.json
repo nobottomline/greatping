@@ -1,0 +1,27 @@
+{
+  "event": "PreToolUse",
+  "hook_event_name": "PreToolUse",
+  "session_id": "00000000-0000-4000-8000-000000000003",
+  "cwd": "<path>",
+  "tool_name": "question",
+  "tool_input": {
+    "questions": [
+      {
+        "type": "single_choice",
+        "question": "<value>",
+        "description": "<value>",
+        "choices": [
+          {
+            "id": "fixture7",
+            "label": "<value>"
+          },
+          {
+            "id": "fixture8",
+            "label": "<value>"
+          }
+        ]
+      }
+    ]
+  },
+  "tool_use_id": "call_fixture9"
+}

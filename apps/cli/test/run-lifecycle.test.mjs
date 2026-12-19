@@ -15,6 +15,35 @@ const alive = (pid) => {
     return false;
   }
 };
+/**
+ * Resolves with `promise`, or fails with `what` after `ms`: a guard against a
+ * hang, far above anything the command waits for, so load cannot trip it.
+ */
+async function within(promise, ms, what) {
+  let timer;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise((_, reject) => {
+        timer = setTimeout(() => reject(new Error(what)), ms);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+/** Resolves once a stream's text so far matches `pattern`; rejects if it ends first. */
+function output(stream, pattern) {
+  let text = '';
+  return new Promise((resolve, reject) => {
+    stream.on('data', (chunk) => {
+      text += chunk;
+      if (pattern.test(text)) resolve(text);
+    });
+    stream.once('end', () => reject(new Error(`ended before ${pattern}: ${text}`)));
+  });
+}
+const GUARD_MS = 30_000;
 function environment(root) {
   return { ...process.env, XDG_CONFIG_HOME: root, NO_UPDATE_NOTIFIER: '1', NO_COLOR: '1' };
 }
@@ -60,35 +89,33 @@ console.log(JSON.stringify({child:process.pid,grandchild:grandchild.pid}));setIn
       env: environment(root),
       stdio: ['ignore', 'pipe', 'pipe'],
     });
-    let stdout = '',
-      stderr = '',
+    let stderr = '',
       pids;
-    wrapper.stdout.on('data', (chunk) => {
-      stdout += chunk;
-    });
     wrapper.stderr.on('data', (chunk) => {
       stderr += chunk;
     });
+    const ready = output(wrapper.stdout, /\n/);
     const closed = new Promise((resolve) => wrapper.once('close', (code) => resolve(code)));
     t.after(() => {
       wrapper.kill('SIGKILL');
       for (const pid of Object.values(pids ?? {})) if (alive(pid)) process.kill(pid, 'SIGKILL');
       rmSync(root, { recursive: true, force: true });
     });
-    for (let i = 0; i < 200 && !stdout.includes('\n'); i++) await delay(10);
-    pids = JSON.parse(stdout.trim());
+    // The command prints its pids once its signal handler and grandchild exist.
+    pids = JSON.parse((await within(ready, GUARD_MS, `never ready: ${stderr}`)).trim());
     const unrelated = spawn(process.execPath, ['-e', 'setInterval(()=>{},1000)'], {
       stdio: 'ignore',
     });
     t.after(() => unrelated.kill('SIGKILL'));
     wrapper.kill(signal);
     assert.equal(
-      await Promise.race([closed, delay(7000).then(() => 'hung')]),
+      await within(closed, GUARD_MS, `wrapper never exited: ${stderr}`),
       signal === 'SIGINT' ? 130 : 143,
     );
     assert.equal(existsSync(log), true, stderr);
     assert.equal(alive(pids.child), false);
-    for (let i = 0; i < 100 && alive(pids.grandchild); i++) await delay(10);
+    for (const start = Date.now(); alive(pids.grandchild) && Date.now() - start < GUARD_MS; )
+      await delay(10);
     assert.equal(alive(pids.grandchild), false, 'owned grandchild must stop');
     assert.equal(alive(unrelated.pid), true, 'unrelated process must remain alive');
     assert.doesNotMatch(stderr, /Sending completion|could not send|succeeded|failed/);
@@ -105,21 +132,33 @@ test('run escalates an ignored cancellation within its bounded shutdown policy',
       '--',
       process.execPath,
       '-e',
-      "process.on('SIGTERM',()=>{});console.log('READY');setInterval(()=>{},1000)",
+      "process.on('SIGTERM',()=>{});console.log('READY '+process.pid);setInterval(()=>{},1000)",
     ],
     { env: environment(root), stdio: ['ignore', 'pipe', 'pipe'] },
   );
+  let child;
   t.after(() => {
     wrapper.kill('SIGKILL');
+    // If escalation failed, the command (its own process group, ignoring
+    // SIGTERM) would outlive the wrapper and keep the pipes open.
+    if (child && alive(child)) {
+      try {
+        process.kill(-child, 'SIGKILL');
+      } catch {
+        process.kill(child, 'SIGKILL');
+      }
+    }
     rmSync(root, { recursive: true, force: true });
   });
-  let output = '';
-  wrapper.stdout.on('data', (chunk) => {
-    output += chunk;
-  });
+  const ready = output(wrapper.stdout, /READY \d+\n/);
   const closed = new Promise((resolve) => wrapper.once('close', resolve));
-  for (let i = 0; i < 200 && !output.includes('READY'); i++) await delay(10);
-  assert.match(output, /READY/);
+  child = Number(/READY (\d+)/.exec(await within(ready, GUARD_MS, 'the command never started'))[1]);
+  const signalled = performance.now();
   wrapper.kill('SIGTERM');
-  assert.equal(await Promise.race([closed, delay(7000).then(() => 'hung')]), 143);
+  assert.equal(await within(closed, GUARD_MS, 'the wrapper never escalated'), 143);
+  // The command ignores SIGTERM: the wrapper waits its 5 s grace, then kills
+  // it. The upper bound leaves load 10 s of slack and still fails a grace
+  // that grew to 20 s.
+  const waited = performance.now() - signalled;
+  assert.ok(waited >= 4900 && waited < 15_000, `escalated after ${waited} ms`);
 });

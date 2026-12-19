@@ -1,0 +1,8 @@
+{
+  "hook_event_name": "SessionHeartbeat",
+  "session_id": "session_fixture37",
+  "cwd": "<path>",
+  "client_type": "kimi_code_cli",
+  "session_title": "<text>",
+  "uptime_ms": 60004
+}

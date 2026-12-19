@@ -1,0 +1,29 @@
+{
+  "hook_event_name": "PostToolUse",
+  "session_id": "session_fixture22",
+  "cwd": "<path>",
+  "client_type": "kimi_code_cli",
+  "session_title": "<text>",
+  "tool_name": "AskUserQuestion",
+  "tool_input": {
+    "questions": [
+      {
+        "question": "<value>",
+        "header": "<value>",
+        "options": [
+          {
+            "label": "<value>",
+            "description": "<value>"
+          },
+          {
+            "label": "<value>",
+            "description": "<value>"
+          }
+        ],
+        "multi_select": false
+      }
+    ]
+  },
+  "tool_call_id": "call_fixture23",
+  "tool_output": "<value>"
+}

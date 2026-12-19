@@ -1,0 +1,58 @@
+{
+  "cwd": "<path>",
+  "hookEventName": "PreToolUse",
+  "mode": "yolo",
+  "riskLevel": "low",
+  "sessionId": "sess_00000000-0000-4000-8000-000000000013",
+  "sideEffectScope": "userInteraction",
+  "timestamp": "2026-01-01T00:00:00.000Z",
+  "toolCallId": "call_fixture_1",
+  "toolInput": {
+    "questions": [
+      {
+        "question": "<value>",
+        "header": "<value>",
+        "options": [
+          {
+            "label": "<value>",
+            "description": "<value>"
+          },
+          {
+            "label": "<value>",
+            "description": "<value>"
+          }
+        ],
+        "multiSelect": false
+      }
+    ]
+  },
+  "toolName": "AskUserQuestion",
+  "traceId": "00000000-0000-4000-8000-000000000015",
+  "turnId": "turn_00000000-0000-4000-8000-000000000014",
+  "hook_event_name": "PreToolUse",
+  "permission_mode": "yolo",
+  "session_id": "sess_00000000-0000-4000-8000-000000000013",
+  "transcript_path": "<path>",
+  "transcriptPath": "<path>",
+  "tool_name": "AskUserQuestion",
+  "tool_input": {
+    "questions": [
+      {
+        "question": "<value>",
+        "header": "<value>",
+        "options": [
+          {
+            "label": "<value>",
+            "description": "<value>"
+          },
+          {
+            "label": "<value>",
+            "description": "<value>"
+          }
+        ],
+        "multiSelect": false
+      }
+    ]
+  },
+  "tool_use_id": "call_fixture_1"
+}

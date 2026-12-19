@@ -101,6 +101,21 @@ export function fromHex(hex: string): Uint8Array {
 }
 
 const B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+const B64_VALUES = new Int8Array(128).fill(-1);
+for (let i = 0; i < B64.length; i++) B64_VALUES[B64.charCodeAt(i)] = i;
+
+const base64UrlValue = (code: number): number => B64_VALUES[code] ?? -1;
+
+/** Length of alphabet-checked base64url, or -1 for impossible length or nonzero trailing bits. */
+export function canonicalBase64UrlLength(text: string): number {
+  const rest = text.length % 4;
+  if (rest === 1) return -1;
+  if (rest > 1) {
+    const last = base64UrlValue(text.charCodeAt(text.length - 1));
+    if (last < 0 || (last & (rest === 2 ? 15 : 3)) !== 0) return -1;
+  }
+  return Math.floor((text.length * 6) / 8);
+}
 
 /** Unpadded base64url, the wire form of keys, shares and tags. */
 export function toBase64Url(bytes: Uint8Array): string {
@@ -118,14 +133,14 @@ export function toBase64Url(bytes: Uint8Array): string {
 }
 
 export function fromBase64Url(text: string): Uint8Array {
-  if (/[^A-Za-z0-9_-]/.test(text) || text.length % 4 === 1)
-    throw new TypeError('invalid base64url');
-  const values = Array.from(text, (ch) => B64.indexOf(ch));
-  const out = new Uint8Array(Math.floor((values.length * 6) / 8));
+  if (text.length % 4 === 1) throw new TypeError('invalid base64url');
+  const out = new Uint8Array(Math.floor((text.length * 6) / 8));
   let bits = 0;
   let acc = 0;
   let j = 0;
-  for (const v of values) {
+  for (let i = 0; i < text.length; i++) {
+    const v = base64UrlValue(text.charCodeAt(i));
+    if (v < 0) throw new TypeError('invalid base64url');
     acc = (acc << 6) | v;
     bits += 6;
     if (bits >= 8) {

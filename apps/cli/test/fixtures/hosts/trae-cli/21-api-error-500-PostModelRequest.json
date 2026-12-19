@@ -1,0 +1,11 @@
+{
+  "session_id": "00000000-0000-4000-8000-000000000020",
+  "turn_id": "00000000-0000-4000-8000-000000000021",
+  "cwd": "<path>",
+  "transcript_path": "<path>",
+  "model": "model-id",
+  "hook_event_name": "PostModelRequest",
+  "status": "failed",
+  "error": "<text>",
+  "token_usage": null
+}

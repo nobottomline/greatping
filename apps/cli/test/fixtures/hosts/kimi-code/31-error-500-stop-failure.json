@@ -1,0 +1,9 @@
+{
+  "hook_event_name": "StopFailure",
+  "session_id": "session_fixture37",
+  "cwd": "<path>",
+  "client_type": "kimi_code_cli",
+  "session_title": "<text>",
+  "error_type": "APIStatusError",
+  "error_message": "<text>"
+}

@@ -1,0 +1,12 @@
+{
+  "listener": "agent/status",
+  "payload": {
+    "status": "idle",
+    "agent": {
+      "$live": "Agent",
+      "id": "sdk-session-1",
+      "sessionId": "sdk-session-1",
+      "status": "idle"
+    }
+  }
+}

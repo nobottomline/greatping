@@ -153,8 +153,8 @@ try {
     mkdirSync(path, { recursive: true });
   // Resolve host launchers once before narrowing PATH (the installed Pi is JS).
   const which = (name) => spawnSync('/usr/bin/which', [name], { encoding: 'utf8' }).stdout.trim();
-  const opencode = which('opencode');
-  const pi = which('pi');
+  const opencode = process.env.GREATPING_TEST_OPENCODE || which('opencode');
+  const pi = process.env.GREATPING_TEST_PI || which('pi');
   assert.ok(opencode && pi, 'Install both hosts before native qualification.');
   symlinkSync(process.execPath, join(bin, 'node'));
   symlinkSync(pi, join(bin, 'pi'));
@@ -272,6 +272,15 @@ globalThis.fetch = (url, options) => new URL(url).hostname === '127.0.0.1'
     () => calls().some((c) => c.body?.host === 'pi' && c.body.reason === 'finished'),
     'Pi settled completion',
   );
+  // A Pi run by a Pi agent (a subagent's `pi -p`) leaves alerts to its parent.
+  const piFinished = () =>
+    calls().filter((c) => c.body?.host === 'pi' && c.body.reason === 'finished').length;
+  const beforeNested = piFinished();
+  env.GREATPING_PI_PARENT = String(process.pid);
+  await piPrompt('native-finished');
+  delete env.GREATPING_PI_PARENT;
+  await pause(2500);
+  assert.equal(piFinished(), beforeNested, 'A nested Pi run does not alert');
 
   // RPC is Pi's real dialog-capable mode; an auxiliary extension opens its UI
   // while GreatPing observes native start/end events without wrapping that UI.
@@ -333,10 +342,10 @@ globalThis.fetch = (url, options) => new URL(url).hostname === '127.0.0.1'
   );
   const dialog = rpcEvents.find((e) => e.type === 'extension_ui_request' && e.method === 'confirm');
   await until(
-    () => calls().some((c) => c.body?.host === 'pi' && c.body.reason === 'input'),
-    'Pi UI attention',
+    () => calls().some((c) => c.body?.host === 'pi' && c.body.reason === 'permission'),
+    'Pi UI attention (a confirmation asks for approval)',
   );
-  const opened = calls().find((c) => c.body?.host === 'pi' && c.body.reason === 'input').body;
+  const opened = calls().find((c) => c.body?.host === 'pi' && c.body.reason === 'permission').body;
   send({ type: 'extension_ui_response', id: dialog.id, confirmed: true });
   await until(
     () =>
@@ -344,6 +353,24 @@ globalThis.fetch = (url, options) => new URL(url).hostname === '127.0.0.1'
         (c) => c.path.endsWith('/resolve') && c.body?.correlation === opened.correlation,
       ),
     'Pi UI close',
+  );
+  // A finished response, then a new session: the old session's thread ends.
+  const finishedBefore = piFinished();
+  send({ type: 'prompt', message: 'native-finished' });
+  await until(() => piFinished() === finishedBefore + 1, 'Pi RPC completion');
+  const finishedThread = calls()
+    .filter((c) => c.body?.host === 'pi' && c.body.reason === 'finished')
+    .at(-1).body.thread;
+  send({ type: 'new_session' });
+  await until(
+    () =>
+      calls().some(
+        (c) =>
+          c.path.endsWith('/resolve') &&
+          c.body?.thread === finishedThread &&
+          c.body.correlation === undefined,
+      ),
+    'Pi new session closes the old thread',
   );
   const rpcClosed = once(rpc, 'close');
   rpc.stdin.end();
@@ -380,7 +407,8 @@ globalThis.fetch = (url, options) => new URL(url).hostname === '127.0.0.1'
       method: body === undefined ? 'GET' : 'POST',
       headers: { 'content-type': 'application/json' },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-      signal: AbortSignal.timeout(20000),
+      // The first turn installs the fixture's provider package into a cold cache.
+      signal: AbortSignal.timeout(180000),
     });
     assert.ok(response.ok, `${path}: ${response.status} ${await response.clone().text()}`);
     return response.json();
@@ -433,6 +461,37 @@ globalThis.fetch = (url, options) => new URL(url).hostname === '127.0.0.1'
       3,
     'OpenCode completions',
   );
+  // Non-interactive: `opencode run` rejects the permission itself at once.
+  // That prompt never waited for the user and must not alert; the turn does.
+  const permissions = calls().filter(
+    (c) => c.body?.host === 'opencode' && c.body.reason === 'permission',
+  ).length;
+  const completions = calls().filter(
+    (c) => c.body?.host === 'opencode' && c.body.reason === 'finished',
+  ).length;
+  const scripted = start(opencode, ['run', 'native-permission']);
+  scripted.stdin.end();
+  let scriptedOutput = '';
+  scripted.stdout.on('data', (chunk) => {
+    scriptedOutput += chunk;
+  });
+  scripted.stderr.on('data', (chunk) => {
+    scriptedOutput += chunk;
+  });
+  const [scriptedCode] = await once(scripted, 'close');
+  assert.equal(scriptedCode, 0, scriptedOutput);
+  await until(
+    () =>
+      calls().filter((c) => c.body?.host === 'opencode' && c.body.reason === 'finished').length ===
+      completions + 1,
+    'OpenCode run completion',
+  );
+  await pause(2500);
+  assert.equal(
+    calls().filter((c) => c.body?.host === 'opencode' && c.body.reason === 'permission').length,
+    permissions,
+    'A permission opencode run answers itself never alerts',
+  );
   const effective = await request('/config');
   assert.equal(effective.mcp.greatping.type, 'local');
   assert.ok(effective.skills.paths.some((p) => p.includes('greatping/adapters/opencode/skills')));
@@ -452,7 +511,7 @@ globalThis.fetch = (url, options) => new URL(url).hostname === '127.0.0.1'
     'test-token',
   );
   console.log(
-    `Verified native OpenCode ${versions[0]} and Pi ${versions[1]}: repeatable setup, real model-loop completion, OpenCode question/permission lifecycle, Pi UI lifecycle and native tool execution, MCP registration, bundled skills and removal preserving pairing. Fixture transport only; no phone delivery.`,
+    `Verified native OpenCode ${versions[0]} and Pi ${versions[1]}: repeatable setup, real model-loop completion, OpenCode question/permission lifecycle, opencode run without prompt alerts, Pi UI lifecycle (approval), nested runs, session replacement and native tool execution, MCP registration, bundled skills and removal preserving pairing. Fixture transport only; no phone delivery.`,
   );
 } finally {
   for (const child of children) child.kill('SIGKILL');

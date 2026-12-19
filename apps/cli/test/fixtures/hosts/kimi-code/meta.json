@@ -1,0 +1,448 @@
+{
+  "host": "kimi-code",
+  "displayName": "Kimi Code CLI",
+  "version": "2.8.1",
+  "package": "@moonshot-ai/kimi-code",
+  "installMethod": "npm install --prefix <tmp> @moonshot-ai/kimi-code@2.8.1 --ignore-scripts (the postinstall only migrates a global legacy kimi-cli). One bundled dist/main.mjs run by Node.",
+  "testedAt": "2026-12-03",
+  "producedBy": "real-run",
+  "platform": "darwin arm64, Node 24.22.3; TUI driven through a Python pty, print mode via kimi -p",
+  "model": "Fixture OpenAI-compatible server: [providers.<id>] type=\"openai\", base_url, api_key; [models.<alias>] provider, model, max_context_size; default_model = \"<alias>\". No Moonshot account.",
+  "config": {
+    "paths": [
+      "$KIMI_CODE_HOME/config.toml (default ~/.kimi-code/config.toml)",
+      "plugin manifests: <plugin>/kimi.plugin.json or <plugin>/.kimi-plugin/plugin.json, key \"hooks\" (same entry shape)"
+    ],
+    "format": "TOML, snake_case. [[hooks]] tables with exactly event, matcher (optional regex), command (shell string), timeout (optional int seconds 1..600). Strict: one unknown key or one unknown event name in ANY [[hooks]] entry makes Kimi ignore the WHOLE hooks section (all entries, other tools included) with the warning \"Ignored invalid config section 'hooks'\"; providers, models and the rest of config.toml still load; `kimi doctor` reports it and exits 1. Unknown top-level keys are ignored. Plugin manifest hooks are validated per entry (a bad entry is dropped alone).",
+    "projectFiles": [],
+    "trust": "The TUI asks \"Trust this folder?\" for a new folder (recorded in $KIMI_CODE_HOME/workspace-trust). User-level [[hooks]] ran in kimi -p in a folder that had never been trusted. No project-level hook file."
+  },
+  "hooks": {
+    "events": [
+      "PreToolUse",
+      "PostToolUse",
+      "PostToolUseFailure",
+      "PermissionRequest",
+      "PermissionResult",
+      "UserPromptSubmit",
+      "UserPromptQueued",
+      "TurnStarted",
+      "Stop",
+      "StopFailure",
+      "Interrupt",
+      "SessionStart",
+      "SessionEnd",
+      "SessionHeartbeat",
+      "SubagentStart",
+      "SubagentStop",
+      "TaskStarted",
+      "PreCompact",
+      "PostCompact",
+      "Notification"
+    ],
+    "observed": [
+      "SessionStart",
+      "UserPromptSubmit",
+      "TurnStarted",
+      "PreToolUse",
+      "PermissionRequest",
+      "PermissionResult",
+      "PostToolUse",
+      "PostToolUseFailure",
+      "Stop",
+      "StopFailure",
+      "Interrupt",
+      "SessionEnd",
+      "SessionHeartbeat",
+      "SubagentStart",
+      "SubagentStop",
+      "TaskStarted"
+    ],
+    "notFired": {
+      "Notification": "accepted by the schema, but no code path in 2.8.1 fires it",
+      "UserPromptQueued": "not fired when typing during a TUI turn (the TUI queues it itself)",
+      "PreCompact": "not exercised",
+      "PostCompact": "not exercised"
+    },
+    "delivery": "mixed",
+    "sync": [
+      "PreToolUse",
+      "UserPromptSubmit",
+      "Stop",
+      "PreCompact",
+      "SessionStart",
+      "SessionEnd",
+      "SubagentStart"
+    ],
+    "async": [
+      "PermissionRequest",
+      "PermissionResult",
+      "PostToolUse",
+      "PostToolUseFailure",
+      "UserPromptQueued",
+      "TurnStarted",
+      "StopFailure",
+      "Interrupt",
+      "SessionHeartbeat",
+      "SubagentStop",
+      "TaskStarted",
+      "PostCompact"
+    ],
+    "timeoutDefault": 30,
+    "timeoutField": "timeout (int seconds, 1..600); SIGTERM, then SIGKILL after 100 ms",
+    "outputSemantics": "stdin is one JSON object (internal camelCase keys converted to snake_case). Exit 2 blocks (stderr is the reason) where the caller honours a block (PreToolUse, UserPromptSubmit, Stop). Exit 0 with stdout JSON {\"hookSpecificOutput\":{\"permissionDecision\":\"deny\"}} also blocks. Plain stdout of UserPromptSubmit is appended to the prompt as <hook_result> context. Any other non-zero exit or a timeout fails open and shows one warning per session in the transcript. Commands run with shell:true, cwd = session cwd (plugin hooks: plugin root), env = Kimi's own environment unchanged (plugin hooks add KIMI_CODE_HOME and KIMI_PLUGIN_ROOT). Identical command strings for one event run once."
+  },
+  "sessionIdField": "session_id (\"session_<uuid>\"); the same value is KIMI_CODE_SESSION_ID in the shell tool; kept by -c/-S resume; /clear starts a new id",
+  "timestampField": null,
+  "timestampNotes": "No event time in any payload (only TaskStarted.started_at, epoch ms). Hooks are parallel processes: arrival order is not event order (a Stop was logged before the PostToolUse of the same turn).",
+  "cwdField": "cwd (session effective cwd)",
+  "commonFields": [
+    "hook_event_name",
+    "session_id",
+    "cwd",
+    "client_type (\"kimi_code_cli\"; source also names \"kimi_code_desktop\", \"kimi_code_vscode\")",
+    "session_title (missing until the TUI titles the session; never in -p)"
+  ],
+  "envMarkers": [
+    {
+      "name": "(none)",
+      "valueShape": "",
+      "inHookEnv": false,
+      "leaksToShellTool": false,
+      "notes": "Kimi adds no variable to hook processes. The payload field client_type is the only host marker."
+    },
+    {
+      "name": "KIMI_CODE_SESSION_ID",
+      "valueShape": "session_<uuid>",
+      "inHookEnv": false,
+      "leaksToShellTool": true,
+      "notes": "Bash tool only. A claude started from Kimi's shell inherits it, so it must never attribute a hook to Kimi."
+    },
+    {
+      "name": "KIMI_CODE_WORKSPACE_ID",
+      "valueShape": "wd_<dirname>_<hex12>",
+      "inHookEnv": false,
+      "leaksToShellTool": true
+    },
+    {
+      "name": "GIT_TERMINAL_PROMPT",
+      "valueShape": "0",
+      "inHookEnv": false,
+      "leaksToShellTool": true
+    },
+    {
+      "name": "NO_COLOR",
+      "valueShape": "1",
+      "inHookEnv": false,
+      "leaksToShellTool": true
+    },
+    {
+      "name": "KIMI_CODE_HOME",
+      "valueShape": "path",
+      "inHookEnv": "only when the user set it, or for plugin hooks",
+      "leaksToShellTool": "only when the user set it"
+    },
+    {
+      "name": "KIMI_PLUGIN_ROOT",
+      "valueShape": "path",
+      "inHookEnv": "plugin hooks only (from source)",
+      "leaksToShellTool": false
+    }
+  ],
+  "events": [
+    {
+      "file": "01-startup-session-start.json",
+      "event": "SessionStart",
+      "scenario": "startup",
+      "sequence": 1,
+      "notes": "TUI start (source startup); also after /clear for the new session"
+    },
+    {
+      "file": "02-resume-print-session-start.json",
+      "event": "SessionStart",
+      "scenario": "resume-print",
+      "sequence": 2,
+      "notes": "kimi -c -p: shape identical; source \"resume\" observed with -c"
+    },
+    {
+      "file": "03-permission-approved-user-prompt-submit.json",
+      "event": "UserPromptSubmit",
+      "scenario": "permission-approved",
+      "sequence": 3,
+      "notes": "sync; stdout text is appended to the prompt as context"
+    },
+    {
+      "file": "04-permission-approved-turn-started.json",
+      "event": "TurnStarted",
+      "scenario": "permission-approved",
+      "sequence": 4,
+      "notes": "origin_kind user"
+    },
+    {
+      "file": "05-permission-approved-pre-tool-use.json",
+      "event": "PreToolUse",
+      "scenario": "permission-approved",
+      "sequence": 5,
+      "notes": "sync, before the permission check"
+    },
+    {
+      "file": "06-permission-approved-permission-request.json",
+      "event": "PermissionRequest",
+      "scenario": "permission-approved",
+      "sequence": 6,
+      "notes": "dialog shown; async; display.kind command"
+    },
+    {
+      "file": "07-permission-approved-permission-result.json",
+      "event": "PermissionResult",
+      "scenario": "permission-approved",
+      "sequence": 7,
+      "notes": "decision approved, fires on click, before the tool runs"
+    },
+    {
+      "file": "08-permission-approved-post-tool-use.json",
+      "event": "PostToolUse",
+      "scenario": "permission-approved",
+      "sequence": 8,
+      "notes": ""
+    },
+    {
+      "file": "09-permission-approved-stop.json",
+      "event": "Stop",
+      "scenario": "permission-approved",
+      "sequence": 9,
+      "notes": "end of a completed turn; no agent_id: a subagent Stop looks the same"
+    },
+    {
+      "file": "10-permission-approved-session-permission-result.json",
+      "event": "PermissionResult",
+      "scenario": "permission-approved-session",
+      "sequence": 10,
+      "notes": "scope session; a later identical call is auto-approved with no PermissionRequest"
+    },
+    {
+      "file": "11-permission-denied-permission-request.json",
+      "event": "PermissionRequest",
+      "scenario": "permission-denied",
+      "sequence": 11,
+      "notes": ""
+    },
+    {
+      "file": "12-permission-denied-permission-result.json",
+      "event": "PermissionResult",
+      "scenario": "permission-denied",
+      "sequence": 12,
+      "notes": "decision rejected"
+    },
+    {
+      "file": "13-permission-denied-post-tool-use-failure.json",
+      "event": "PostToolUseFailure",
+      "scenario": "permission-denied",
+      "sequence": 13,
+      "notes": "error.message says the user rejected; turn continues"
+    },
+    {
+      "file": "14-permission-denied-stop.json",
+      "event": "Stop",
+      "scenario": "permission-denied",
+      "sequence": 14,
+      "notes": "the turn completes after a denial"
+    },
+    {
+      "file": "15-permission-esc-permission-result.json",
+      "event": "PermissionResult",
+      "scenario": "permission-esc",
+      "sequence": 15,
+      "notes": "Esc (and Ctrl-C) on the dialog = decision rejected; no Interrupt"
+    },
+    {
+      "file": "16-interrupt-esc-interrupt.json",
+      "event": "Interrupt",
+      "scenario": "interrupt-esc",
+      "sequence": 16,
+      "notes": "Esc during a streaming turn; no Stop follows"
+    },
+    {
+      "file": "17-interrupt-ctrl-c-interrupt.json",
+      "event": "Interrupt",
+      "scenario": "interrupt-ctrl-c",
+      "sequence": 17,
+      "notes": "Ctrl-C during a streaming turn"
+    },
+    {
+      "file": "18-question-answered-pre-tool-use.json",
+      "event": "PreToolUse",
+      "scenario": "question-answered",
+      "sequence": 18,
+      "notes": "AskUserQuestion opens: only PreToolUse, no PermissionRequest"
+    },
+    {
+      "file": "19-question-answered-post-tool-use.json",
+      "event": "PostToolUse",
+      "scenario": "question-answered",
+      "sequence": 19,
+      "notes": "closes when answered; tool_output holds the answers"
+    },
+    {
+      "file": "20-question-dismissed-post-tool-use.json",
+      "event": "PostToolUse",
+      "scenario": "question-dismissed",
+      "sequence": 20,
+      "notes": "Esc: PostToolUse (not Failure) with a dismissed note"
+    },
+    {
+      "file": "21-question-background-pre-tool-use.json",
+      "event": "PreToolUse",
+      "scenario": "question-background",
+      "sequence": 21,
+      "notes": "background: true"
+    },
+    {
+      "file": "22-question-background-task-started.json",
+      "event": "TaskStarted",
+      "scenario": "question-background",
+      "sequence": 22,
+      "notes": "kind question, detached"
+    },
+    {
+      "file": "23-question-background-stop.json",
+      "event": "Stop",
+      "scenario": "question-background",
+      "sequence": 23,
+      "notes": "Stop fires while the question is STILL OPEN"
+    },
+    {
+      "file": "24-question-background-post-tool-use.json",
+      "event": "PostToolUse",
+      "scenario": "question-background",
+      "sequence": 24,
+      "notes": "answer arrives after Stop"
+    },
+    {
+      "file": "25-question-background-turn-started.json",
+      "event": "TurnStarted",
+      "scenario": "question-background",
+      "sequence": 25,
+      "notes": "origin_kind task: a new turn carries the answer"
+    },
+    {
+      "file": "26-plan-review-permission-request.json",
+      "event": "PermissionRequest",
+      "scenario": "plan-review",
+      "sequence": 26,
+      "notes": "ExitPlanMode review = PermissionRequest, display.kind plan_review (display.plan holds the plan text)"
+    },
+    {
+      "file": "27-plan-review-permission-result.json",
+      "event": "PermissionResult",
+      "scenario": "plan-review",
+      "sequence": 27,
+      "notes": "approved with selected_label"
+    },
+    {
+      "file": "28-mcp-tool-permission-permission-request.json",
+      "event": "PermissionRequest",
+      "scenario": "mcp-tool-permission",
+      "sequence": 28,
+      "notes": "MCP tool approval, display.kind generic"
+    },
+    {
+      "file": "29-mcp-elicitation-unsupported-post-tool-use.json",
+      "event": "PostToolUse",
+      "scenario": "mcp-elicitation-unsupported",
+      "sequence": 29,
+      "notes": "server elicitation/create got -32601 Method not found"
+    },
+    {
+      "file": "30-error-400-stop-failure.json",
+      "event": "StopFailure",
+      "scenario": "error-400",
+      "sequence": 30,
+      "notes": "no Stop; no turn_id"
+    },
+    {
+      "file": "31-error-500-stop-failure.json",
+      "event": "StopFailure",
+      "scenario": "error-500",
+      "sequence": 31,
+      "notes": "after 10 retries (~2.5 min)"
+    },
+    {
+      "file": "32-heartbeat-session-heartbeat.json",
+      "event": "SessionHeartbeat",
+      "scenario": "heartbeat",
+      "sequence": 32,
+      "notes": "every 60 s while hooks for it exist"
+    },
+    {
+      "file": "33-subagent-permission-subagent-start.json",
+      "event": "SubagentStart",
+      "scenario": "subagent-permission",
+      "sequence": 33,
+      "notes": "sync"
+    },
+    {
+      "file": "34-subagent-permission-turn-started.json",
+      "event": "TurnStarted",
+      "scenario": "subagent-permission",
+      "sequence": 34,
+      "notes": "origin system_trigger/subagent; turn_id restarts at 0"
+    },
+    {
+      "file": "35-subagent-permission-permission-request.json",
+      "event": "PermissionRequest",
+      "scenario": "subagent-permission",
+      "sequence": 35,
+      "notes": "agent_id agent-0"
+    },
+    {
+      "file": "36-subagent-permission-stop.json",
+      "event": "Stop",
+      "scenario": "subagent-permission",
+      "sequence": 36,
+      "notes": "SUBAGENT Stop: same session_id, no agent_id"
+    },
+    {
+      "file": "37-subagent-permission-subagent-stop.json",
+      "event": "SubagentStop",
+      "scenario": "subagent-permission",
+      "sequence": 37,
+      "notes": ""
+    },
+    {
+      "file": "38-exit-session-end.json",
+      "event": "SessionEnd",
+      "scenario": "exit",
+      "sequence": 38,
+      "notes": "/exit; sync (\"running shutdown hooks\"); reason exit (also for /clear of the old session)"
+    },
+    {
+      "file": "39-print-user-prompt-submit.json",
+      "event": "UserPromptSubmit",
+      "scenario": "print",
+      "sequence": 39,
+      "notes": "kimi -p: no session_title yet; -p never fired Stop or SessionEnd"
+    }
+  ],
+  "closings": {
+    "permission": "PermissionRequest fires only when the dialog is shown (never for a policy allow, a session rule, --yolo, --auto or -p). It closes with PermissionResult for the same id and tool_call_id: decision \"approved\" (plus scope \"session\" for \"Approve for this session\") on the click, before the tool runs; decision \"rejected\" for Reject, Esc and Ctrl-C on the dialog (the turn continues and PostToolUseFailure follows); decision \"error\" if the dialog fails. From source, a user cancellation of the turn while the dialog is open rethrows without PermissionResult; Esc and Ctrl-C did not take that path in the TUI.",
+    "planReview": "ExitPlanMode = PermissionRequest with display.kind \"plan_review\" (display.plan holds the plan text); PermissionResult decision \"approved\" plus selected_label.",
+    "question": "AskUserQuestion opens with PreToolUse (tool_name AskUserQuestion) and closes with PostToolUse: tool_output {\"answers\":{...}} or, on Esc, {\"answers\":{},\"note\":\"User dismissed the question without answering.\"}. No PermissionRequest. With background:true: TaskStarted (kind \"question\"), then Stop while the question is still open; the PostToolUse with the answer comes later, followed by TurnStarted origin_kind \"task\". Not available in --auto mode.",
+    "elicitation": "Unsupported: the MCP client declares no elicitation capability; elicitation/create is answered with -32601 Method not found.",
+    "finished": "Stop, for completed turns only (not after an error or an interrupt). Unreliable in kimi -p (1 of 8 runs; the process exits first). Subagent turns emit Stop too, with the same session_id and no agent_id.",
+    "error": "StopFailure {error_type, error_message}, no turn_id, after the provider retries (HTTP 500: 10 retries, about 2.5 min; HTTP 400: at once). No Stop follows.",
+    "interrupt": "Interrupt {turn_id, reason \"cancelled\"} for Esc or Ctrl-C during a running turn; no Stop follows.",
+    "sessionEnd": "SessionEnd {reason \"exit\"} on /exit, and for the old session on /clear (after the new session's SessionStart); waited for on exit. Never in kimi -p; not after SIGTERM."
+  },
+  "gaps": [
+    "PreCompact and PostCompact not exercised",
+    "UserPromptQueued never observed",
+    "Kimi Code Desktop, VS Code, web and ACP clients not run (same engine per source)",
+    "No SessionEnd when the TUI is killed (SIGTERM); terminal close not tested",
+    "The missing PermissionResult on turn cancellation is from source only"
+  ],
+  "notes": [
+    "The integration plan said an unknown field stops Kimi from loading its config: it only disables the whole hooks section, silently for the TUI user.",
+    "Event names unknown to an older Kimi also disable the whole section, so setup may write only events the installed version knows."
+  ]
+}

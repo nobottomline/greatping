@@ -1,22 +1,61 @@
-import { spawn } from 'node:child_process';
+import { type ChildProcess, spawn } from 'node:child_process';
+import { constants } from 'node:os';
 import { basename } from 'node:path';
 import process from 'node:process';
+import { LIMITS } from '@greatping/protocol/constants';
 import spawnCommand from 'cross-spawn';
-import { findOnPath } from '../integrations/executables';
+import { findOnPath, windowsSystemProgram } from '../integrations/executables';
 import { sendNotice } from '../operations';
 import { withProgress } from '../progress';
 import { muted, ui } from '../ui';
 import { UsageError } from './usage';
 
+/** Task runners and build tools whose first argument names a task ("pnpm test"). */
+const TASK_RUNNERS = new Set([
+  'bun',
+  'bundle',
+  'cargo',
+  'deno',
+  'docker',
+  'dotnet',
+  'go',
+  'gradle',
+  'gradlew',
+  'just',
+  'kubectl',
+  'make',
+  'mix',
+  'mvn',
+  'npm',
+  'nx',
+  'pnpm',
+  'poetry',
+  'rake',
+  'swift',
+  'terraform',
+  'turbo',
+  'uv',
+  'yarn',
+]);
+
 /**
- * What the alert calls a command: the program and, when it is a plain word,
- * its subcommand ("pnpm test", "make deploy"). Arguments never leave the
- * computer: they can hold tokens, paths or private names.
+ * What the alert calls a command: the program and, for a known task runner,
+ * a lowercase task word ("pnpm test", "make deploy", "pnpm test:unit"). Other
+ * arguments never leave the computer: they can hold tokens, paths or
+ * private names, and any program's first argument may be one.
  */
+/** Maximum label length so appending ` succeeded` / ` failed` fits `LIMITS.titleMaxLength`. */
+const MAX_LABEL_LENGTH = LIMITS.titleMaxLength - ' succeeded'.length;
+
 export function commandLabel(argv: string[]): string {
   const [program, next] = argv;
   const name = basename(program ?? 'command');
-  return next && /^[A-Za-z][\w:.-]{0,30}$/.test(next) ? `${name} ${next}` : name;
+  const runner = name.replace(/\.(?:exe|cmd|bat)$/i, '').toLowerCase();
+  const label =
+    next && TASK_RUNNERS.has(runner) && /^[a-z][a-z0-9:-]{0,30}$/.test(next)
+      ? `${name} ${next}`
+      : name;
+  return label.slice(0, MAX_LABEL_LENGTH).trim() || 'command';
 }
 
 /** "45s", "4m 12s", "1h 3m". */
@@ -51,7 +90,10 @@ export async function run(
     if (argv.some((value) => value.includes('\0') || (!native && /[\r\n]/.test(value))))
       throw new UsageError('run', 'Windows batch commands cannot contain NUL or line breaks.');
   }
-  const label = options.title?.trim() || commandLabel(argv);
+  const explicitTitle = options.title?.trim();
+  if (explicitTitle && explicitTitle.length > MAX_LABEL_LENGTH)
+    throw new UsageError('run', `Titles are limited to ${MAX_LABEL_LENGTH} characters.`);
+  const label = explicitTitle || commandLabel(argv);
   const started = Date.now();
   const outcome = await new Promise<{ code: number; signal?: NodeJS.Signals; error?: Error }>(
     (resolve) => {
@@ -59,27 +101,24 @@ export async function run(
       // stop descendants without signalling the caller's shell. Interactive
       // commands stay in the terminal group so stdin/job control still works.
       const ownGroup = process.platform !== 'win32' && !process.stdin.isTTY;
-      // Native commands must never be reinterpreted as shebang scripts by an
-      // adapter (even a script misleadingly named .exe). Node starts them
-      // directly; only Windows batch/script launchers need cross-spawn.
-      const child = (needsWindowsAdapter ? spawnCommand : spawn)(argv[0] as string, argv.slice(1), {
-        stdio: 'inherit',
-        detached: ownGroup,
-      });
+      let child: ChildProcess | undefined;
       let interrupted: NodeJS.Signals | undefined;
       let escalation: ReturnType<typeof setTimeout> | undefined;
       let finished = false;
+      let childExited = false;
       const send = (signal: NodeJS.Signals) => {
-        if (!child.pid) return;
+        if (!child?.pid || (childExited && !ownGroup)) return;
         try {
           if (ownGroup) process.kill(-child.pid, signal);
           else if (process.platform === 'win32') {
             // Node cannot deliver POSIX signals on Windows. taskkill scopes the
             // forced tree termination to the child created by this wrapper.
-            const killer = spawn('taskkill', ['/PID', String(child.pid), '/T', '/F'], {
-              stdio: 'ignore',
-            });
-            killer.on('error', () => child.kill(signal));
+            const killer = spawn(
+              windowsSystemProgram('taskkill.exe'),
+              ['/PID', String(child.pid), '/T', '/F'],
+              { stdio: 'ignore' },
+            );
+            killer.on('error', () => child?.kill(signal));
           } else child.kill(signal);
         } catch (error) {
           if ((error as NodeJS.ErrnoException).code !== 'ESRCH') child.kill(signal);
@@ -92,6 +131,7 @@ export async function run(
           return;
         }
         interrupted = signal;
+        if (childExited) return;
         // The terminal already delivers SIGINT to an attached child. Node does
         // not expose its source, so relaying could turn one Ctrl+C into two.
         // A PID-only TTY SIGINT uses the bounded forced-shutdown fallback below.
@@ -102,8 +142,6 @@ export async function run(
       };
       const interrupt = () => cancel('SIGINT');
       const terminate = () => cancel('SIGTERM');
-      process.on('SIGINT', interrupt);
-      process.on('SIGTERM', terminate);
       const done = (result: { code: number; signal?: NodeJS.Signals; error?: Error }) => {
         if (finished) return;
         finished = true;
@@ -119,10 +157,40 @@ export async function run(
             : result,
         );
       };
+      // Listening before the command starts: under load this process can be
+      // descheduled right after the spawn while the command runs on, and a
+      // signal then would end it by Node's default action, leaving the command
+      // running alone in its own process group. A handler runs only after this
+      // synchronous block, when `child` is set.
+      process.on('SIGINT', interrupt);
+      process.on('SIGTERM', terminate);
+      try {
+        // Native commands must never be reinterpreted as shebang scripts by an
+        // adapter (even a script misleadingly named .exe). Node starts them
+        // directly; only Windows batch/script launchers need cross-spawn.
+        child = (needsWindowsAdapter ? spawnCommand : spawn)(argv[0] as string, argv.slice(1), {
+          stdio: 'inherit',
+          detached: ownGroup,
+        });
+      } catch (error) {
+        process.off('SIGINT', interrupt);
+        process.off('SIGTERM', terminate);
+        throw error;
+      }
       child.on('error', (error) => done({ code: 127, error }));
-      child.on('exit', (code, signal) =>
-        done(signal ? { code: 128 + (signalNumber(signal) ?? 0), signal } : { code: code ?? 1 }),
-      );
+      child.on('exit', (code, signal) => {
+        childExited = true;
+        const result = signal
+          ? { code: 128 + (signalNumber(signal) ?? 0), signal }
+          : { code: code ?? 1 };
+        if (process.platform !== 'win32' && !ownGroup && !interrupted && !signal) {
+          // A terminal signal reaches both processes. If the child handles it
+          // and exits normally, libuv can dispatch its exit before our signal
+          // callback. Keep our listeners through one more poll turn before
+          // treating that exit as a completion worth notifying about.
+          setImmediate(() => setImmediate(() => done(result)));
+        } else done(result);
+      });
     },
   );
   const elapsed = durationText(Date.now() - started);
@@ -130,8 +198,9 @@ export async function run(
   if (outcome.signal === 'SIGINT' || outcome.signal === 'SIGTERM') return outcome.code;
   const failed = outcome.code !== 0;
   if (!failed && options.onFail) return outcome.code;
+  // Only the error's code leaves the computer: its message names the full path.
   const message = outcome.error
-    ? `Could not start: ${outcome.error.message}`
+    ? `Could not start (${(outcome.error as NodeJS.ErrnoException).code ?? 'error'}).`
     : failed
       ? `Exit code ${outcome.code}${outcome.signal ? ` (${outcome.signal})` : ''} after ${elapsed}.`
       : `Finished in ${elapsed}.`;
@@ -157,7 +226,5 @@ export async function run(
 }
 
 function signalNumber(signal: NodeJS.Signals): number | undefined {
-  return ({ SIGHUP: 1, SIGINT: 2, SIGQUIT: 3, SIGKILL: 9, SIGTERM: 15 } as Record<string, number>)[
-    signal
-  ];
+  return constants.signals[signal];
 }

@@ -1,0 +1,19 @@
+{
+  "session_id": "00000000-0000-4000-8000-000000000003",
+  "transcript_path": "<path>",
+  "cwd": "<path>",
+  "hook_event_name": "PermissionDenied",
+  "tool_name": "Bash",
+  "tool_input": {
+    "command": "<value>"
+  },
+  "reason": "<text>",
+  "agent_type": "cli",
+  "call_id": "call_fixture4",
+  "tool_use_id": "call_fixture4",
+  "permission_mode": "default",
+  "client": "CLI",
+  "version": "2.188.1",
+  "generation_id": "fixture5",
+  "model": "custom-local:fixture-model"
+}

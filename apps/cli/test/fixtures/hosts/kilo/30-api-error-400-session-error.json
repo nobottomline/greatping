@@ -1,0 +1,26 @@
+{
+  "id": "evt_fixture57",
+  "type": "session.error",
+  "properties": {
+    "sessionID": "ses_fixture58",
+    "error": {
+      "name": "APIError",
+      "data": {
+        "message": "<text>",
+        "statusCode": 400,
+        "isRetryable": false,
+        "responseHeaders": {
+          "connection": "keep-alive",
+          "content-type": "<text>",
+          "date": "<text>",
+          "keep-alive": "<text>",
+          "transfer-encoding": "chunked"
+        },
+        "responseBody": "<text>",
+        "metadata": {
+          "url": "<text>"
+        }
+      }
+    }
+  }
+}

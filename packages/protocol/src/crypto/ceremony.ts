@@ -1,7 +1,7 @@
 import { hkdf } from '@noble/hashes/hkdf.js';
 import { hmac } from '@noble/hashes/hmac.js';
 import { sha512 } from '@noble/hashes/sha2.js';
-import { USER_CODE_ALPHABET } from '../constants';
+import { normalizeUserCode, USER_CODE_ALPHABET } from '../constants';
 import { equalBytes, fromBase64Url, lvCat, toBase64Url, utf8 } from './bytes';
 import {
   type CpaceTranscript,
@@ -71,10 +71,10 @@ export function joinUserCode(lookup: string, secret: string): string {
 
 /**
  * The halves of a typed or scanned code, or null if it is not one. Accepts any
- * case and separators, like `normalizeUserCode`.
+ * case and separators (`normalizeUserCode`).
  */
 export function splitUserCode(raw: string): { lookup: string; secret: string } | null {
-  const code = raw.toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const code = normalizeUserCode(raw);
   if (code.length !== CODE_HALF_LENGTH * 2) return null;
   if ([...code].some((ch) => !USER_CODE_ALPHABET.includes(ch))) return null;
   return { lookup: code.slice(0, CODE_HALF_LENGTH), secret: code.slice(CODE_HALF_LENGTH) };

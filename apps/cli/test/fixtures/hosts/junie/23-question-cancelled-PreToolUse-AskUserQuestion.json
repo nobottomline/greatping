@@ -1,0 +1,27 @@
+{
+  "hook_event_name": "PreToolUse",
+  "session_id": "session-260101-000000-0006",
+  "cwd": "<path>",
+  "project_path": "<path>",
+  "tool_name": "AskUserQuestion",
+  "tool_input": {
+    "questions": [
+      {
+        "name": "<value>",
+        "question": "<value>",
+        "options": [
+          {
+            "title": "<value>",
+            "description": "<value>"
+          },
+          {
+            "title": "<value>",
+            "description": "<value>"
+          }
+        ],
+        "allowMultiple": false
+      }
+    ],
+    "context": "<value>"
+  }
+}

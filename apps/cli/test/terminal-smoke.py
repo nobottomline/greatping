@@ -205,14 +205,16 @@ try:
             folder = Path(tempfile.mkdtemp(prefix='activity-', dir=root))
             saved = folder / '.config/greatping'
             saved.mkdir(parents=True)
+            # Claude Code is installed here: setup never creates an absent agent's settings.
+            (folder / '.claude').mkdir()
             value = json.loads((config / 'config.json').read_text()) if paired else {
                 'apiUrl': SERVICE_ORIGIN}
             (saved / 'config.json').write_text(json.dumps(value))
             return {**env, 'HOME': str(folder), 'XDG_CONFIG_HOME': str(folder / '.config'),
                     'GREATPING_TEST_ACTIVITY': mode}, saved
 
-        activity_commands = [(['pause', '30m'], 'Pausing', 'paused until'),
-                             (['resume'], 'Resuming', 'are on'),
+        activity_commands = [(['pause', '30m'], 'Pausing', 'Paused alerts'),
+                             (['resume'], 'Resuming', 'Resumed alerts'),
                              (['project', 'labels', 'folder'], 'Updating', 'now show'),
                              (['doctor'], 'Checking pairing', 'Everything looks good'),
                              (['test'], 'Sending a test', 'accepted by Apple'),

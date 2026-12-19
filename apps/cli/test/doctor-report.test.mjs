@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { doctorReport } from '../src/commands/doctor.ts';
 import { DEFAULT_API_URL, saveConfig } from '../src/config.ts';
+import { plain } from '../src/ui.ts';
 
 /** Runs `run` with a private home and captured stdout; restores both. */
 async function withPairedHome(paired, run) {
@@ -109,4 +110,39 @@ test('doctor --report refuses an unpaired computer and prints nothing on stdout'
   const { code, stdout } = await withPairedHome(false, () => doctorReport());
   assert.equal(code, 1);
   assert.equal(stdout, '');
+});
+
+test('doctor --report strips terminal escapes and bidi controls from service fields', async () => {
+  const originalFetch = globalThis.fetch;
+  const hostile = '\x1b]52;c;cGF5bG9hZA==\x07';
+  const device = {
+    ref: 'D1',
+    self: false,
+    platform: 'ios',
+    type: 'phone',
+    osVersion: `${hostile}26.1‮`,
+    appVersion: '1.0\x1b[2K',
+    notifications: 'granted',
+    pushToken: true,
+    paused: false,
+    quietHours: 'off',
+    quietAllowDecisions: false,
+    alertCategories: [],
+    breakThroughFocus: false,
+    lastSeenAt: null,
+    lastPush: null,
+    lastReceipt: null,
+  };
+  globalThis.fetch = async () => Response.json({ ...report, devices: [device] });
+  try {
+    const { code, stdout } = await withPairedHome(true, () => doctorReport());
+    assert.equal(code, 0);
+    for (const line of stdout.split('\n')) assert.equal(line, plain(line));
+    for (const sequence of ['\x1b', '\x07', '‮']) assert.equal(stdout.includes(sequence), false);
+    assert.match(stdout, /D1 · ios phone 26\.1 · app 1\.0\n/);
+    // The report keeps its lines.
+    assert.match(stdout, /\nDevices\n {2}D1/);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });

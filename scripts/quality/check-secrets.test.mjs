@@ -1,7 +1,15 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
@@ -9,6 +17,7 @@ import { fileURLToPath } from 'node:url';
 
 const scanner = fileURLToPath(new URL('./check-secrets.mjs', import.meta.url));
 const binary = process.env.GITLEAKS_BIN ?? resolve('.tools/gitleaks');
+const hasMobile = existsSync(new URL('../../apps/mobile', import.meta.url));
 const key = () => `AI${'za'}${randomBytes(32).toString('base64url').slice(0, 35)}`;
 
 function fixture(run) {
@@ -92,8 +101,17 @@ test('history refuses shallow checkouts and a missing scanner fails closed', () 
 test('Firebase exception is limited to its client field, path and rule', () =>
   fixture(({ root, check }) => {
     mkdirSync(join(root, 'apps/mobile'), { recursive: true });
-    const publicField = JSON.stringify({ current_key: key() }, null, 2);
+    const firebaseKey = key();
+    const publicField = JSON.stringify({ current_key: firebaseKey }, null, 2);
     writeFileSync(join(root, 'apps/mobile/google-services.json'), publicField);
+    if (!hasMobile) {
+      // The public OSS mirror excludes apps/mobile and must not exempt mobile paths.
+      const mobileResult = check('tree');
+      assert.equal(mobileResult.status, 1);
+      assert.match(mobileResult.stderr, /gcp-api-key/);
+      assert.ok(!`${mobileResult.stdout}${mobileResult.stderr}`.includes(firebaseKey));
+      return;
+    }
     assert.equal(check('tree').status, 0);
     writeFileSync(join(root, 'other.json'), publicField);
     assert.equal(check('tree').status, 1);
@@ -135,8 +153,8 @@ test('crypto fixture exceptions match exact public values, paths and rules', () 
     writeFileSync(join(root, 'outside-vector.json'), JSON.stringify({ key: publicValue }));
     assert.equal(check('tree').status, 1);
     rmSync(join(root, 'outside-vector.json'));
-    // The mobile tree is private and absent from the OSS export. Generate its
-    // fixture from the same public test identifier so this gate runs in both.
+    // The mobile tree is private and absent from the OSS export: exempt only
+    // in the private monorepo, rejected in the public mirror.
     const syntheticProject = readFileSync(join(root, paths[2]), 'utf8').match(/proj_[0-9]+/)?.[0];
     assert.ok(syntheticProject);
     mkdirSync(join(root, 'apps/mobile/test'), { recursive: true });
@@ -144,7 +162,8 @@ test('crypto fixture exceptions match exact public values, paths and rules', () 
       join(root, 'apps/mobile/test/content.test.ts'),
       JSON.stringify({ key: syntheticProject }),
     );
-    assert.equal(check('tree').status, 0);
+    assert.equal(check('tree').status, hasMobile ? 0 : 1);
+    rmSync(join(root, 'apps/mobile/test/content.test.ts'));
     writeFileSync(join(root, 'outside-project.json'), JSON.stringify({ key: syntheticProject }));
     assert.equal(check('tree').status, 1);
     rmSync(join(root, 'outside-project.json'));

@@ -1,0 +1,20 @@
+{
+  "input": {
+    "tool": "bash",
+    "sessionID": "ses_fixture21",
+    "callID": "call_fixture23",
+    "args": {
+      "command": "<value>"
+    }
+  },
+  "output": {
+    "title": "<text>",
+    "metadata": {
+      "output": "<text>",
+      "exit": 0,
+      "description": "<text>",
+      "truncated": false
+    },
+    "output": "<text>"
+  }
+}

@@ -1,0 +1,29 @@
+{
+  "input": {
+    "sessionID": "ses_fixture2"
+  },
+  "output": {
+    "message": {
+      "id": "msg_fixture4",
+      "role": "user",
+      "sessionID": "ses_fixture2",
+      "time": {
+        "created": 1796247975713
+      },
+      "agent": "code",
+      "model": {
+        "providerID": "fixture5",
+        "modelID": "fixture-fixture6"
+      }
+    },
+    "parts": [
+      {
+        "type": "text",
+        "text": "<text>",
+        "messageID": "msg_fixture4",
+        "sessionID": "ses_fixture2",
+        "id": "prt_fixture7"
+      }
+    ]
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "hook_event_name": "UserPromptSubmit",
+  "session_id": "session_fixture1",
+  "cwd": "<path>",
+  "client_type": "kimi_code_cli",
+  "session_title": "<text>",
+  "prompt": [
+    {
+      "type": "text",
+      "text": "<text>"
+    }
+  ],
+  "is_steer": false
+}

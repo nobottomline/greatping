@@ -1,0 +1,276 @@
+{
+  "host": "junie",
+  "displayName": "Junie CLI (JetBrains)",
+  "version": "26.11.4 (build 4231.3, release channel)",
+  "package": "official zip junie-release-4231.3-macos-aarch64.zip from github.com/JetBrains/junie releases (sha256 19018a64352ece5647e7c44a96f6c9560e4da26a381dcf9bfe254bbe8113ce8b, matches jetbrains-junie/junie update-info.jsonl); npm @jetbrains/junie-cli@1468.30.0 is a stale wrapper (Junie 1468.30) whose jar has no external hooks",
+  "installMethod": "unzip of the vendor release into /tmp; run <dir>/junie (jpackage JVM app) with env -i, HOME, JUNIE_HOME and JAVA_TOOL_OPTIONS=-Duser.home=<home> (the JVM ignores $HOME), and a stub `security` on PATH (Junie shells out to /usr/bin/security for the login keychain)",
+  "testedAt": "2026-12-02",
+  "producedBy": "real-run",
+  "platform": "macOS 27.2 arm64",
+  "config": {
+    "paths": [
+      "~/.junie/config.json (or $JUNIE_HOME/config.json)",
+      "--config-location / JUNIE_CONFIG_LOCATION files",
+      "JUNIE_PROXY_CONFIG",
+      "<extension>/hooks/hooks.json (installed extensions)"
+    ],
+    "format": "JSON, Claude-style: {\"hooks\": {\"<Event>\": [{\"matcher\"?, \"id\"?, \"when\"?, \"hooks\": [{\"type\":\"command\",\"command\",\"timeout\"(s),\"async\",\"strictJsonOutput\",\"blockOnError\"}]}]}}; user config is reloaded live",
+    "projectFiles": [
+      "<project>/.junie/config.json hooks are ignored (only an explicit --config-location runs them)"
+    ],
+    "trust": "project trust (keychain-backed markers) gates project .junie config only; user hooks always run. JUNIE_TRUST_PROJECT=true trusts for one process"
+  },
+  "hooks": {
+    "events": [
+      "SessionStart",
+      "ModelResolve",
+      "UserPromptSubmit",
+      "PreToolUse",
+      "PostToolUse",
+      "Stop",
+      "StopFailure",
+      "PermissionRequest",
+      "SessionEnd"
+    ],
+    "observed": [
+      "SessionStart",
+      "UserPromptSubmit",
+      "PreToolUse",
+      "PostToolUse",
+      "PermissionRequest",
+      "Stop",
+      "StopFailure",
+      "SessionEnd"
+    ],
+    "delivery": "sync (every observed event logged as (sync); docs: SessionStart, SessionEnd, StopFailure run in the background in the TUI; per-hook async:true available)",
+    "timeoutDefault": "10 s (SessionStart, ModelResolve, UserPromptSubmit, PreToolUse, PermissionRequest); 600 s (Stop, PostToolUse); 60 s StopFailure; 2 s SessionEnd (10 s total budget)",
+    "timeoutField": "timeout (seconds)",
+    "outputSemantics": "PermissionRequest: exit 0 without a blocking decision AUTO-APPROVES and skips the dialog (verified); exit 2 or decision block/deny denies; any other non-zero exit falls back to the dialog with a logged warning. PreToolUse: exit 2 blocks; JSON decision allow|ask|block|deny. Stop: exit 2 or decision block retries. Non-JSON stdout becomes additionalContext on PreToolUse/PostToolUse/UserPromptSubmit."
+  },
+  "sessionIdField": "session_id (format session-YYMMDD-HHMMSS-xxxx; not a UUID)",
+  "timestampField": null,
+  "cwdField": "project_path (the payload cwd field held $JUNIE_HOME in every run, not the project; the hook process cwd is the project)",
+  "envMarkers": [
+    {
+      "name": "(none)",
+      "valueShape": "Junie adds no variable to the hook environment (only the inherited environment)",
+      "inHookEnv": false,
+      "leaksToShellTool": false
+    },
+    {
+      "name": "MATTERHORN_SESSION_ID",
+      "valueShape": "UUID (not the hook session_id)",
+      "inHookEnv": false,
+      "leaksToShellTool": true
+    },
+    {
+      "name": "MATTERHORN_TASK",
+      "valueShape": "empty string",
+      "inHookEnv": false,
+      "leaksToShellTool": true
+    },
+    {
+      "name": "JUNIE_TMPDIR",
+      "valueShape": "<tmp>/junie-session-<id>",
+      "inHookEnv": false,
+      "leaksToShellTool": true
+    }
+  ],
+  "events": [
+    {
+      "file": "01-batch-start-SessionStart.json",
+      "event": "SessionStart",
+      "scenario": "batch-start",
+      "sequence": 1,
+      "notes": "junie \"<task>\" (batch); source startup"
+    },
+    {
+      "file": "02-batch-start-UserPromptSubmit.json",
+      "event": "UserPromptSubmit",
+      "scenario": "batch-start",
+      "sequence": 2,
+      "notes": "fires in batch too (docs say TUI only)"
+    },
+    {
+      "file": "03-batch-shell-no-prompt-PreToolUse-Bash.json",
+      "event": "PreToolUse",
+      "scenario": "batch-shell-no-prompt",
+      "sequence": 3,
+      "notes": "batch runs Bash without any permission dialog"
+    },
+    {
+      "file": "04-batch-shell-no-prompt-PostToolUse-Bash.json",
+      "event": "PostToolUse",
+      "scenario": "batch-shell-no-prompt",
+      "sequence": 4,
+      "notes": "exit_code present; stdout carries merged output"
+    },
+    {
+      "file": "05-batch-finished-PreToolUse-submit.json",
+      "event": "PreToolUse",
+      "scenario": "batch-finished",
+      "sequence": 5,
+      "notes": "terminal tool of batch tasks"
+    },
+    {
+      "file": "06-batch-finished-Stop.json",
+      "event": "Stop",
+      "scenario": "batch-finished",
+      "sequence": 6,
+      "notes": "finished turn"
+    },
+    {
+      "file": "07-batch-finished-SessionEnd.json",
+      "event": "SessionEnd",
+      "scenario": "batch-finished",
+      "sequence": 7,
+      "notes": "reason other (batch end)"
+    },
+    {
+      "file": "08-api-error-400-StopFailure.json",
+      "event": "StopFailure",
+      "scenario": "api-error-400",
+      "sequence": 8,
+      "notes": "HTTP 400 from model mapped to error=server_error; no Stop"
+    },
+    {
+      "file": "09-api-error-500-StopFailure.json",
+      "event": "StopFailure",
+      "scenario": "api-error-500",
+      "sequence": 9,
+      "notes": "after ~2m20s of retries; error=server_error"
+    },
+    {
+      "file": "10-tui-start-SessionStart.json",
+      "event": "SessionStart",
+      "scenario": "tui-start",
+      "sequence": 10,
+      "notes": "interactive TUI"
+    },
+    {
+      "file": "11-permission-approved-UserPromptSubmit.json",
+      "event": "UserPromptSubmit",
+      "scenario": "permission-approved",
+      "sequence": 11,
+      "notes": ""
+    },
+    {
+      "file": "12-permission-approved-PreToolUse-Bash.json",
+      "event": "PreToolUse",
+      "scenario": "permission-approved",
+      "sequence": 12,
+      "notes": "fires before the dialog decision"
+    },
+    {
+      "file": "13-permission-approved-PermissionRequest-Bash.json",
+      "event": "PermissionRequest",
+      "scenario": "permission-approved",
+      "sequence": 13,
+      "notes": "dialog shown (hook exited 1 so Junie fell back to the dialog)"
+    },
+    {
+      "file": "14-permission-approved-PostToolUse-Bash.json",
+      "event": "PostToolUse",
+      "scenario": "permission-approved",
+      "sequence": 14,
+      "notes": "first event after approval: only after the tool finished"
+    },
+    {
+      "file": "15-permission-approved-Stop.json",
+      "event": "Stop",
+      "scenario": "permission-approved",
+      "sequence": 15,
+      "notes": ""
+    },
+    {
+      "file": "16-permission-denied-PermissionRequest-Bash.json",
+      "event": "PermissionRequest",
+      "scenario": "permission-denied",
+      "sequence": 16,
+      "notes": ""
+    },
+    {
+      "file": "17-permission-denied-PreToolUse-answer.json",
+      "event": "PreToolUse",
+      "scenario": "permission-denied",
+      "sequence": 17,
+      "notes": "no event for the denial; next event is the model's next tool (or Stop)"
+    },
+    {
+      "file": "18-permission-denied-Stop.json",
+      "event": "Stop",
+      "scenario": "permission-denied",
+      "sequence": 18,
+      "notes": "turn continued after denial and finished"
+    },
+    {
+      "file": "19-permission-esc-PermissionRequest-Bash.json",
+      "event": "PermissionRequest",
+      "scenario": "permission-esc",
+      "sequence": 19,
+      "notes": "Esc on the dialog = reject (same tool result as Deny), turn continues"
+    },
+    {
+      "file": "20-permission-auto-allowed-PreToolUse-Bash.json",
+      "event": "PreToolUse",
+      "scenario": "permission-auto-allowed",
+      "sequence": 20,
+      "notes": "`ls` allowed by policy: no PermissionRequest"
+    },
+    {
+      "file": "21-question-answered-PreToolUse-AskUserQuestion.json",
+      "event": "PreToolUse",
+      "scenario": "question-answered",
+      "sequence": 21,
+      "notes": "model tool ask_user is reported as AskUserQuestion"
+    },
+    {
+      "file": "22-question-answered-PostToolUse-AskUserQuestion.json",
+      "event": "PostToolUse",
+      "scenario": "question-answered",
+      "sequence": 22,
+      "notes": "closing on answer"
+    },
+    {
+      "file": "23-question-cancelled-PreToolUse-AskUserQuestion.json",
+      "event": "PreToolUse",
+      "scenario": "question-cancelled",
+      "sequence": 23,
+      "notes": "Esc: \"Task was interrupted\"; no PostToolUse, Stop or StopFailure follow"
+    },
+    {
+      "file": "24-interrupt-running-tool-PermissionRequest-Bash.json",
+      "event": "PermissionRequest",
+      "scenario": "interrupt-running-tool",
+      "sequence": 24,
+      "notes": "approved, then Esc while running: no further hook"
+    },
+    {
+      "file": "25-tui-exit-SessionEnd.json",
+      "event": "SessionEnd",
+      "scenario": "tui-exit",
+      "sequence": 25,
+      "notes": "Ctrl-C twice (or /exit): reason prompt_input_exit"
+    }
+  ],
+  "closings": {
+    "permission": "approved: PostToolUse (same tool) after the tool finishes, nothing at approval; denied or Esc: no event, the next PreToolUse/Stop/StopFailure of the turn; interrupt while waiting or running: no event at all until the next UserPromptSubmit or SessionEnd",
+    "question": "ask_user is reported as tool_name AskUserQuestion: PreToolUse opens, PostToolUse closes on answer; Esc cancels the task with no event",
+    "finished": "Stop (TUI and batch); SessionEnd reason other in batch",
+    "error": "StopFailure error=<9-value enum> (400 and 500 both mapped to server_error); no Stop",
+    "interrupt": "Esc / Ctrl-C during a turn fires nothing (no Stop, no StopFailure)",
+    "sessionEnd": "SessionEnd reason prompt_input_exit (Ctrl-C twice, /exit) or other (batch); SIGTERM fires nothing"
+  },
+  "gaps": [
+    "ModelResolve never fired with a custom model profile",
+    "MCP elicitation not tested (no documented elicitation hook)",
+    "Question cancel and interrupts have no closing event",
+    "No host-identifying env var in hooks; attribution only by payload (project_path, session id format)"
+  ],
+  "notes": [
+    "Junie does not read ~/.claude/settings.json or <project>/.claude/settings.json hooks (checked)",
+    "Batch mode (junie \"<task>\") runs tools without any permission dialog; PermissionRequest is TUI only",
+    "The JVM uses the password-database home, not $HOME: without -Duser.home Junie writes ~/.junie in the real home (happened once in this lab, moved out)",
+    "Junie calls /usr/bin/security add-generic-password on the login keychain at startup (availability probe)"
+  ]
+}

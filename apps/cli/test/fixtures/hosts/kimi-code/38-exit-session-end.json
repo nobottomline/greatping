@@ -1,0 +1,8 @@
+{
+  "hook_event_name": "SessionEnd",
+  "session_id": "session_fixture11",
+  "cwd": "<path>",
+  "client_type": "kimi_code_cli",
+  "reason": "exit",
+  "session_title": "<text>"
+}

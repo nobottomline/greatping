@@ -1,0 +1,11 @@
+{
+  "session_id": "00000000-0000-4000-8000-000000000013",
+  "transcript_path": "<path>",
+  "cwd": "<path>",
+  "permission_mode": "auto-low",
+  "hook_event_name": "Stop",
+  "message_id": "00000000-0000-4000-8000-000000000014",
+  "stop_hook_active": false,
+  "tool_execution_count": 0,
+  "elapsed_time": 23
+}

@@ -1,5 +1,6 @@
 import { sha256 } from '@noble/hashes/sha2.js';
-import { equalBytes, fromBase64Url, lvCat, toBase64Url, utf8 } from './bytes';
+import { LIMITS } from '../constants';
+import { fromBase64Url, lvCat, toBase64Url, utf8 } from './bytes';
 import {
   type MemberKeys,
   type PublicKey,
@@ -21,7 +22,7 @@ import {
  */
 
 /** Removing an older member needs the signer to have joined this long ago (trust model). */
-export const REMOVAL_COOLING_OFF_MS = 72 * 3600 * 1000;
+export const REMOVAL_COOLING_OFF_MS = LIMITS.removalCoolingOffSec * 1000;
 /** How far a version's `createdAt` may be ahead of the verifier's clock. */
 export const MAX_CLOCK_SKEW_MS = 5 * 60 * 1000;
 
@@ -185,7 +186,13 @@ export function addMember(
   member: { kind: MemberKind; id: string } & MemberKeys,
   createdAt: number,
 ): Manifest {
-  const at = Math.max(createdAt, prev.createdAt);
+  // Strictly after every earlier version, so the new member's `addedAt` is
+  // later than every current member's: `verifyNext` lets a device remove a
+  // member that joined after it by `addedAt` alone, and a tie (a signer whose
+  // clock is behind the previous version's) would count as not later and
+  // hold the removal for the cooling-off. Verifiers accept any non-decreasing
+  // time, so this changes only what new versions carry.
+  const at = Math.max(createdAt, prev.createdAt + 1);
   return next(prev, signer, at, { op: 'add', target: member.id }, [
     ...prev.members,
     { ...member, addedAt: at, addedBy: signer.id },
@@ -232,7 +239,7 @@ const isId = (s: unknown): s is string =>
   typeof s === 'string' && s.length > 0 && s.length <= 64 && /^[\w-]+$/.test(s);
 
 /** Shape checks shared by every version. Throws `malformed`. */
-function checkShape(m: Manifest): void {
+function checkShape(m: Manifest, before?: ReadonlyMap<string, Member>): void {
   const fail = (why: string): never => {
     throw new ManifestError('malformed', why);
   };
@@ -245,15 +252,23 @@ function checkShape(m: Manifest): void {
   if (typeof m.signature !== 'string') fail('signature');
   const ops: ManifestOp[] = ['genesis', 'add', 'remove', 'rotate'];
   if (!m.change || !ops.includes(m.change.op) || !isId(m.change.target)) fail('change');
-  if (!Array.isArray(m.members) || m.members.length === 0) fail('members');
+  if (
+    !Array.isArray(m.members) ||
+    m.members.length === 0 ||
+    m.members.length > LIMITS.manifestMembersMax
+  )
+    fail('members');
   let last = '';
   for (const member of m.members) {
+    if (!member || typeof member !== 'object') fail('member');
     if (member.kind !== 'device' && member.kind !== 'computer') fail('member kind');
     if (!isId(member.id) || member.id <= last) fail('members must be sorted and unique');
     last = member.id;
     if (!isInt(member.addedAt)) fail('member addedAt');
     if (member.addedBy !== null && !isId(member.addedBy)) fail('member addedBy');
-    if (!validMemberKeys(member)) fail('member keys');
+    const previous = before?.get(member.id);
+    if (!(previous && sameMember(previous, member)) && !validMemberKeys(member))
+      fail('member keys');
   }
   if (!m.members.some((member) => member.kind === 'device')) fail('no device');
 }
@@ -268,7 +283,16 @@ function checkClock(m: Manifest, now: number): void {
     throw new ManifestError('clock', 'version is dated in the future');
 }
 
-const sameMember = (a: Member, b: Member) => equalBytes(memberBytes(a), memberBytes(b));
+// Canonical fields only. All keys in the previous verified version are already canonical.
+const sameMember = (a: Member, b: Member) =>
+  a.id === b.id &&
+  a.kind === b.kind &&
+  a.addedAt === b.addedAt &&
+  a.addedBy === b.addedBy &&
+  a.sign.alg === b.sign?.alg &&
+  a.sign.key === b.sign?.key &&
+  a.enc.alg === b.enc?.alg &&
+  a.enc.key === b.enc?.key;
 
 export function verifyGenesis(m: Manifest, account: string, now: number): void {
   checkShape(m);
@@ -290,9 +314,10 @@ export function verifyGenesis(m: Manifest, account: string, now: number): void {
   checkSignature(m, device.sign);
 }
 
-/** Checks one transition. Throws `ManifestError`; returns nothing on success. */
+/** Checks one transition from an already verified version. Throws `ManifestError` on failure. */
 export function verifyNext(prev: Manifest, m: Manifest, now: number): void {
-  checkShape(m);
+  const before = new Map(prev.members.map((member) => [member.id, member]));
+  checkShape(m, before);
   if (m.account !== prev.account) throw new ManifestError('account', 'another account');
   if (m.version !== prev.version + 1) throw new ManifestError('version', 'not the next version');
   if (m.previous !== manifestHash(prev))
@@ -300,7 +325,6 @@ export function verifyNext(prev: Manifest, m: Manifest, now: number): void {
   if (m.createdAt < prev.createdAt)
     throw new ManifestError('clock', 'dated before the previous version');
   checkClock(m, now);
-  const before = new Map(prev.members.map((member) => [member.id, member]));
   const after = new Map(m.members.map((member) => [member.id, member]));
   const signer = before.get(m.signer);
   if (signer?.kind !== 'device')
@@ -384,9 +408,4 @@ export function verifyChain(
       throw new ManifestError('previous', 'the chain does not contain the trusted version');
   }
   return prev;
-}
-
-/** The member with this id, if present. */
-export function memberOf(manifest: ManifestBody, id: string): Member | undefined {
-  return manifest.members.find((member) => member.id === id);
 }

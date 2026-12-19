@@ -1,0 +1,16 @@
+{
+  "listener": "session/event",
+  "session": {
+    "$live": "Session",
+    "id": "sdk-session-4"
+  },
+  "event": {
+    "type": "approval/decided",
+    "seq": 18,
+    "time": 1767225609317,
+    "data": {
+      "id": "00000000-0000-4000-8000-000000000007",
+      "outcome": "cancelled"
+    }
+  }
+}

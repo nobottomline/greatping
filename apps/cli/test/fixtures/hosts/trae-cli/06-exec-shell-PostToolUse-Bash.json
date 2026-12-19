@@ -1,0 +1,24 @@
+{
+  "session_id": "00000000-0000-4000-8000-000000000001",
+  "transcript_path": "<path>",
+  "cwd": "<path>",
+  "turn_id": "00000000-0000-4000-8000-000000000002",
+  "hook_event_name": "PostToolUse",
+  "model": "model-id",
+  "permission_mode": "bypassPermissions",
+  "tool_name": "Bash",
+  "tool_input": {
+    "command": "<value>"
+  },
+  "tool_response": "<value>",
+  "tool_use_id": "call_fixture3",
+  "event_type": "post_tool_use",
+  "post_tool_use": {
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "<value>"
+    },
+    "tool_response": "<value>",
+    "cwd": "<path>"
+  }
+}

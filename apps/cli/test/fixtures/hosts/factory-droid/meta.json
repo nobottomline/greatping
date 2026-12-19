@@ -1,0 +1,260 @@
+{
+  "host": "factory-droid",
+  "displayName": "Factory Droid",
+  "version": "1.25.0",
+  "package": "npm droid@1.25.0 (Factory-AI/factory, maintainers @factory.ai) with optional dependency @factory/cli-darwin-arm64 (Bun-compiled binary)",
+  "installMethod": "npm install --prefix (postinstall not run; the platform binary comes from the optional dependency). Driven through droid exec and @factory/droid-sdk@0.11.0 (stream-jsonrpc), which answers droid.request_permission and droid.ask_user like a UI.",
+  "testedAt": "2026-12-02",
+  "producedBy": "real-run",
+  "platform": "darwin arm64; headless exec and SDK only (the interactive TUI requires a Factory login)",
+  "config": {
+    "paths": ["~/.factory/settings.json (key hooks)", "--settings <path> per process"],
+    "format": "JSON, Claude Code schema: hooks.<Event>: [{matcher, hooks:[{type:'command', command, timeout}]}]. Unknown event names are skipped with a stderr warning ('Ignored hook settings entry \u2026 Hook event is not supported by Droid'), not fatal.",
+    "projectFiles": ["not tested"],
+    "trust": "not tested",
+    "providerWithoutAccount": "customModels:[{model, displayName, baseUrl, apiKey, provider:'generic-chat-completion-api'}], selected as -m custom:<model>; exec runs without a login. The SDK refuses to start without an apiKey/FACTORY_API_KEY string (any value works for BYOK); FACTORY_DISABLE_KEYRING=1 avoids the keychain."
+  },
+  "hooks": {
+    "events": [
+      "PreToolUse",
+      "PostToolUse",
+      "Notification",
+      "UserPromptSubmit",
+      "Stop",
+      "SubagentStop",
+      "PreCompact",
+      "SessionStart",
+      "SessionEnd"
+    ],
+    "notificationTypes": ["permission_prompt", "elicitation_dialog", "idle_prompt"],
+    "rejectedNames": [
+      "PermissionRequest",
+      "PostToolUseFailure",
+      "StopFailure",
+      "SubagentStart",
+      "Interrupt",
+      "Elicitation",
+      "PermissionDenied (names present in the binary, refused by the hook loader)"
+    ],
+    "observed": [
+      "SessionStart",
+      "UserPromptSubmit",
+      "PreToolUse",
+      "Notification",
+      "PostToolUse",
+      "Stop",
+      "SessionEnd"
+    ],
+    "delivery": "sync",
+    "deliveryDetail": "Claude-compatible command hooks; not measured whether observe events block",
+    "timeoutDefault": null,
+    "timeoutField": "timeout (seconds, per Claude schema)",
+    "outputSemantics": "Claude Code compatible (exit 2 blocks; JSON hookSpecificOutput). Print nothing."
+  },
+  "sessionIdField": "session_id (UUID)",
+  "timestampField": null,
+  "cwdField": "cwd",
+  "toolCallIdField": null,
+  "otherFields": [
+    "permission_mode (off|auto-low|auto-medium|auto-high, the autonomy level)",
+    "message_id on UserPromptSubmit/Stop/SessionEnd/Notification idle_prompt",
+    "Stop: stop_hook_active, tool_execution_count, elapsed_time",
+    "SessionEnd: reason (other in exec/SDK), session_duration_ms, message_count",
+    "SessionStart: CLAUDE_ENV_FILE path"
+  ],
+  "envMarkers": [
+    {
+      "name": "FACTORY_PROJECT_DIR",
+      "valueShape": "path",
+      "inHookEnv": true,
+      "leaksToShellTool": false
+    },
+    {
+      "name": "DROID_PROJECT_DIR",
+      "valueShape": "path",
+      "inHookEnv": true,
+      "leaksToShellTool": false
+    },
+    {
+      "name": "CLAUDE_PROJECT_DIR",
+      "valueShape": "path",
+      "inHookEnv": true,
+      "leaksToShellTool": false
+    },
+    {
+      "name": "hook_event_name / session_id / cwd / permission_mode / transcript_path (lowercase, payload scalars exported as env)",
+      "valueShape": "payload values",
+      "inHookEnv": true,
+      "leaksToShellTool": false
+    },
+    {
+      "name": "FACTORY_SESSION_ID",
+      "valueShape": "UUID",
+      "inHookEnv": false,
+      "leaksToShellTool": true
+    },
+    {
+      "name": "DROID_PROTECTED_PID",
+      "valueShape": "pid",
+      "inHookEnv": false,
+      "leaksToShellTool": true
+    },
+    {
+      "name": "BUN_PTY_LIB",
+      "valueShape": "/$bunfs/... path",
+      "inHookEnv": true,
+      "leaksToShellTool": true
+    },
+    {
+      "name": "FACTORY_API_KEY",
+      "valueShape": "the key the client passed",
+      "inHookEnv": true,
+      "leaksToShellTool": true
+    },
+    {
+      "name": "FACTORY_UPSTREAM_CLIENT_TYPE / FACTORY_UPSTREAM_SDK / FACTORY_EXEC_ORIGINAL_INVOCATION",
+      "valueShape": "SDK/exec only",
+      "inHookEnv": true,
+      "leaksToShellTool": true
+    }
+  ],
+  "events": [
+    {
+      "file": "01-permission-approved-SessionStart.json",
+      "event": "SessionStart",
+      "scenario": "permission-approved",
+      "sequence": 1,
+      "notes": "CLAUDE_ENV_FILE in the payload"
+    },
+    {
+      "file": "02-permission-approved-UserPromptSubmit.json",
+      "event": "UserPromptSubmit",
+      "scenario": "permission-approved",
+      "sequence": 2
+    },
+    {
+      "file": "03-permission-approved-PreToolUse.json",
+      "event": "PreToolUse",
+      "scenario": "permission-approved",
+      "sequence": 3,
+      "notes": "no tool_use_id"
+    },
+    {
+      "file": "04-permission-approved-Notification.json",
+      "event": "Notification",
+      "scenario": "permission-approved",
+      "sequence": 4,
+      "notes": "notification_type permission_prompt; only when a prompt is shown"
+    },
+    {
+      "file": "05-permission-approved-PostToolUse.json",
+      "event": "PostToolUse",
+      "scenario": "permission-approved",
+      "sequence": 5,
+      "notes": "only after the approved tool finished (5 s command); nothing at approval time"
+    },
+    {
+      "file": "06-permission-approved-Stop.json",
+      "event": "Stop",
+      "scenario": "permission-approved",
+      "sequence": 6
+    },
+    {
+      "file": "07-permission-approved-SessionEnd.json",
+      "event": "SessionEnd",
+      "scenario": "permission-approved",
+      "sequence": 7,
+      "notes": "exec/SDK: reason other"
+    },
+    {
+      "file": "08-permission-denied-Notification.json",
+      "event": "Notification",
+      "scenario": "permission-denied",
+      "sequence": 8
+    },
+    {
+      "file": "09-permission-denied-Stop.json",
+      "event": "Stop",
+      "scenario": "permission-denied",
+      "sequence": 9,
+      "notes": "denial ends the turn: Stop with tool_execution_count 0, no PostToolUse"
+    },
+    {
+      "file": "10-question-answered-PreToolUse.json",
+      "event": "PreToolUse",
+      "scenario": "question-answered",
+      "sequence": 10
+    },
+    {
+      "file": "11-question-answered-Notification.json",
+      "event": "Notification",
+      "scenario": "question-answered",
+      "sequence": 11,
+      "notes": "notification_type elicitation_dialog (the AskUser tool)"
+    },
+    {
+      "file": "12-question-answered-PostToolUse.json",
+      "event": "PostToolUse",
+      "scenario": "question-answered",
+      "sequence": 12
+    },
+    {
+      "file": "13-question-cancelled-Stop.json",
+      "event": "Stop",
+      "scenario": "question-cancelled",
+      "sequence": 13,
+      "notes": "cancel ends the turn: Stop, no PostToolUse"
+    },
+    {
+      "file": "14-interrupt-streaming-Notification.json",
+      "event": "Notification",
+      "scenario": "interrupt-streaming",
+      "sequence": 14,
+      "notes": "idle_prompt 'Agent stopped by user'; no Stop"
+    },
+    {
+      "file": "15-interrupt-with-permission-open-Notification.json",
+      "event": "Notification",
+      "scenario": "interrupt-with-permission-open",
+      "sequence": 15,
+      "notes": "idle_prompt; the permission prompt gets no other closing"
+    },
+    {
+      "file": "16-api-error-400-Stop.json",
+      "event": "Stop",
+      "scenario": "api-error-400",
+      "sequence": 16,
+      "notes": "identical shape to a finished Stop: the error is invisible to hooks"
+    },
+    {
+      "file": "17-exec-finished-Stop.json",
+      "event": "Stop",
+      "scenario": "exec-finished",
+      "sequence": 17,
+      "notes": "droid exec, permission_mode auto-low"
+    }
+  ],
+  "closings": {
+    "permission": "approved: PostToolUse when the tool finishes (late for long commands; nothing at approval time); denied: Stop at once (the denial ends the turn, tool_execution_count 0, no PostToolUse); interrupted while open: Notification idle_prompt",
+    "question": "AskUser: Notification elicitation_dialog opens; answered: PostToolUse(AskUser); cancelled: Stop at once (turn ends)",
+    "elicitation": "MCP elicitation not exercised; no hook event for it (Elicitation is refused as an event name); the AskUser tool reports as notification_type elicitation_dialog",
+    "finished": "Stop; next UserPromptSubmit",
+    "error": "Stop with the same shape as a finished turn: an API error is indistinguishable; HTTP 500: droid exec retried 8 times over more than 200 s with no hook event; killed by SIGTERM it fired only SessionEnd (no Stop)",
+    "interrupt": "Notification idle_prompt 'Agent stopped by user and is waiting for input'; no Stop",
+    "sessionEnd": "SessionEnd reason other (exec/SDK close)"
+  },
+  "gaps": [
+    "Interactive TUI needs a Factory login: not run; behaviour there assumed to match the SDK path",
+    "No tool_use_id on any tool event: correlate Notification \u2192 PostToolUse by order and tool_name",
+    "No timestamp field",
+    "No error event: API errors end with an ordinary Stop",
+    "No event at approval time",
+    "Project-level settings and trust not exercised",
+    "~/.claude/settings.json hooks are NOT run by Droid 1.25.0 (checked: a logging hook there never fired)"
+  ],
+  "notes": [
+    "Permission Notification fires only when a prompt is shown (autonomy high: none)",
+    "Hook env gets the payload's top-level scalars as lowercase env vars",
+    "The SDK passes the API key to droid, which exports FACTORY_API_KEY into every hook and shell command"
+  ]
+}

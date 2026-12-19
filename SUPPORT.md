@@ -1,12 +1,12 @@
 # Support and compatibility
 
-GreatPing is a preview client for the hosted GreatPing product. The mobile app
-is in private testing. This repository does not provide a self-hosted server,
-store availability, a delivery SLA or native remote approval of agent prompts.
+GreatPing is a client for the hosted GreatPing service. Pair it with the
+GreatPing app on your phone or tablet. This repository does not provide a
+self-hosted server, a delivery SLA or native remote approval of agent prompts.
 
 ## Runtime and platforms
 
-New source builds require Node.js 22.20 or later. Development and builds use Node
+New source builds require a Node.js release of 22.20.0 or later. Development and builds use Node
 24 LTS from `.node-version`; installed packages declare their own requirements.
 CI is configured to qualify the same archive on Node 22.20 and 24 on Linux,
 macOS, Windows and Ubuntu 24.04 under WSL1/WSL2. Linux/macOS/WSL checks include
@@ -39,7 +39,7 @@ terminal states. Human-readable progress and help text are not parsing contracts
 Consumers should tolerate additional JSON fields. An accepted notice is not proof
 of phone delivery; acknowledgement, expiry and silence are never authorization.
 
-The latest approved npm preview is maintained. Updating `main` does not update
+The latest approved npm release is maintained. Updating `main` does not update
 installed packages. Keep credentials bound to their issuing environment; service
 migration and re-pairing must be explicit.
 
@@ -56,4 +56,3 @@ including email. Report vulnerabilities to
 [security@greatping.com](mailto:security@greatping.com) or through
 [GitHub private reporting](https://github.com/nobottomline/greatping/security/advisories/new),
 as described in [SECURITY.md](SECURITY.md). Do not disclose them in public issues.
-There is no guaranteed support response time during preview.

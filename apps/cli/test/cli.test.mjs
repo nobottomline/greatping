@@ -1,22 +1,43 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { SERVICE_ORIGIN } from '@greatping/protocol';
+import { PROJECT_LABELS_HEADER, SERVICE_ORIGIN } from '@greatping/protocol';
 import { ApiError, api } from '../src/api.ts';
 import { ask } from '../src/commands/ask.ts';
+import { describeDevice } from '../src/commands/test.ts';
 import {
+  configDir,
   configPath,
   DEFAULT_API_URL,
   loadConfig,
   requireServer,
   saveConfig,
 } from '../src/config.ts';
-import { ago, parseDuration } from '../src/duration.ts';
-import { renderQr } from '../src/qr.ts';
+import { ago, clock, parseDuration, spokenDuration } from '../src/duration.ts';
+import { chooseQrMode, qrDimensions, renderQr } from '../src/qr.ts';
+import { backgroundFromEnv } from '../src/terminal-background.ts';
+import { plain } from '../src/ui.ts';
 import { MIN_NODE_VERSION, supportsNodeVersion, VERSION } from '../src/version.ts';
+
+test('names from the service or other devices print without escape or control sequences', () => {
+  const hostile = '\x1b]52;c;cGF5bG9hZA==\x07Phone\x1b[2K\r‮enohp‬\x9b31m\n';
+  assert.equal(plain(hostile), 'Phoneenohp');
+  assert.equal(plain('Pixel 9 · Привет'), 'Pixel 9 · Привет');
+  const { line } = describeDevice({
+    name: hostile,
+    platform: 'android',
+    mode: 'first',
+    status: 'failed',
+    reason: 'other',
+    detail: '\x1b]8;;https://example.invalid\x07link',
+  });
+  // Colors are off outside a terminal, so the whole line is plain text.
+  assert.equal(line, plain(line));
+  assert.match(line, /Phoneenohp .*link/);
+});
 
 test('the runtime contract rejects old Node and accepts supported LTS versions', () => {
   assert.equal(MIN_NODE_VERSION, '22.20.0');
@@ -134,10 +155,13 @@ test('durations accept seconds, minutes and hours', () => {
 const ESC = String.fromCharCode(27);
 const ANSI = new RegExp(`${ESC}\\[[0-9;]*m`, 'g');
 
-test('QR renders square with a quiet zone, colored and plain', () => {
-  const colored = renderQr('greatping://pair?code=ABCD-EFGH', true);
+const LINK = 'https://greatping.com/p#ABCDEFGH';
+
+test('QR renders square with a quiet zone in every style', () => {
+  const colored = renderQr(LINK, { style: 'color', mode: 'full' });
   const side = colored.length;
   assert.ok(side >= 25);
+  assert.deepEqual(qrDimensions(LINK, 'full'), { rows: side, columns: side * 2 });
   // Two background-colored spaces per module; every line resets its color.
   for (const line of colored) {
     assert.equal(line.replace(ANSI, '').length, side * 2);
@@ -145,9 +169,91 @@ test('QR renders square with a quiet zone, colored and plain', () => {
   }
   // Quiet zone: first and last rows are fully light.
   assert.ok(!colored[0].includes(`${ESC}[40m`));
-  const plain = renderQr('greatping://pair?code=ABCD-EFGH', false);
+  // Compact: half blocks with explicit black and white, two modules per row.
+  const compact = renderQr(LINK, { style: 'color', mode: 'compact' });
+  assert.equal(compact.length, Math.ceil(side / 2));
+  assert.deepEqual(qrDimensions(LINK, 'compact'), { rows: compact.length, columns: side });
+  for (const line of compact) {
+    assert.equal(line.replace(ANSI, ''), '▀'.repeat(side));
+    assert.ok(line.endsWith(`${ESC}[0m`));
+  }
+  // Without color, reverse video inks whole cells in the terminal's foreground.
+  const reverse = renderQr(LINK, { style: 'reverse', mode: 'compact', background: 'light' });
+  assert.equal(reverse.length, compact.length);
+  assert.doesNotMatch(reverse.join(''), new RegExp(`${ESC}\\[(?:3|4|9|10)\\dm`));
+  assert.match(reverse.join(''), new RegExp(`${ESC}\\[7m`));
+  // A pipe or a log gets no escape sequences at all, compact only.
+  const plain = renderQr(LINK, { style: 'plain', mode: 'full' });
   assert.equal(plain.length, Math.ceil(side / 2));
   assert.ok(!plain.join('').includes(ESC));
+});
+
+test('a colorless QR keeps dark modules on light for the terminal background', () => {
+  // On a light background the foreground is dark: it inks the dark modules,
+  // so the light quiet zone is left blank. On a dark background it inks the
+  // light modules and the quiet zone instead.
+  const light = renderQr(LINK, { style: 'plain', background: 'light' });
+  const dark = renderQr(LINK, { style: 'plain', background: 'dark' });
+  assert.equal(light[0], ' '.repeat(light[0].length));
+  assert.equal(dark[0], '█'.repeat(dark[0].length));
+  // Each cell is the exact inverse.
+  const flip = { ' ': '█', '█': ' ', '▀': '▄', '▄': '▀' };
+  for (let row = 0; row < light.length - 1; row++)
+    assert.equal(dark[row], [...light[row]].map((cell) => flip[cell]).join(''));
+  // Unknown is treated as light.
+  assert.deepEqual(renderQr(LINK, { style: 'plain', background: null }), light);
+});
+
+test('the QR size follows the terminal and always leaves room for the typed code', () => {
+  const full = qrDimensions(LINK, 'full');
+  const compact = qrDimensions(LINK, 'compact');
+  const reserved = { full: 9, compact: 9 };
+  // 100x40: the full-size code and its surrounding lines fit.
+  assert.equal(chooseQrMode(LINK, { rows: 40, columns: 100 }, reserved), 'full');
+  // A standard 80x24 terminal gets the compact code.
+  assert.equal(chooseQrMode(LINK, { rows: 24, columns: 80 }, reserved), 'compact');
+  assert.equal(chooseQrMode(LINK, { rows: full.rows + 9, columns: 80 }, reserved), 'full');
+  assert.equal(chooseQrMode(LINK, { rows: full.rows + 8, columns: 80 }, reserved), 'compact');
+  // Narrow: the full code's columns plus indent must fit with one column to spare.
+  assert.equal(chooseQrMode(LINK, { rows: 60, columns: full.columns + 2 }, reserved), 'compact');
+  assert.equal(chooseQrMode(LINK, { rows: 60, columns: full.columns + 3 }, reserved), 'full');
+  // Too small for either: the typed code alone.
+  assert.equal(chooseQrMode(LINK, { rows: compact.rows + 8, columns: 80 }, reserved), 'none');
+  assert.equal(chooseQrMode(LINK, { rows: 40, columns: compact.columns + 2 }, reserved), 'none');
+  // Unknown size (a pipe or a log): compact.
+  assert.equal(chooseQrMode(LINK, {}, reserved), 'compact');
+  // A style without full size never chooses it.
+  assert.equal(
+    chooseQrMode(LINK, { rows: 60, columns: 120 }, reserved, { full: false }),
+    'compact',
+  );
+});
+
+test('a terminal background comes only from COLORFGBG; the terminal is never queried', async () => {
+  assert.equal(backgroundFromEnv('15;0'), 'dark');
+  assert.equal(backgroundFromEnv('0;15'), 'light');
+  assert.equal(backgroundFromEnv('12;8'), 'dark');
+  assert.equal(backgroundFromEnv('0;default'), null);
+  assert.equal(backgroundFromEnv(undefined), null);
+  // No OSC 11 query: nothing in the module writes to the terminal or reads stdin.
+  const { readFileSync } = await import('node:fs');
+  const source = readFileSync(new URL('../src/terminal-background.ts', import.meta.url), 'utf8');
+  assert.doesNotMatch(source, /process\.stdin|setRawMode|\]11;\?/);
+});
+
+test('durations and moments read unambiguously', () => {
+  assert.equal(spokenDuration(3600), '1 hour');
+  assert.equal(spokenDuration(5400), '1 hour 30 minutes');
+  assert.equal(spokenDuration(7 * 86_400), '7 days');
+  assert.equal(spokenDuration(90), '1 minute 30 seconds');
+  assert.equal(spokenDuration(600), '10 minutes');
+  const now = new Date(2026, 10, 7, 9, 0).getTime();
+  const today = clock(new Date(2026, 10, 7, 15, 5).getTime(), now);
+  assert.match(today, /^(3:05\s?PM|15:05)$/);
+  // A week ahead carries the date, not just the weekday.
+  const later = clock(new Date(2026, 10, 14, 15, 5).getTime(), now);
+  assert.match(later, /14/);
+  assert.match(later, /Nov/);
 });
 
 test('describes the computer without secrets', async () => {
@@ -255,6 +361,65 @@ test('API failures retain other error behavior and do not infer upgrades from En
   }
 });
 
+test('an error code from the service is kept only as a bounded identifier', async () => {
+  const originalFetch = globalThis.fetch;
+  try {
+    for (const [code, message] of [
+      ['\x1b]52;c;cGF5bG9hZA==\x07', undefined],
+      ['bad\x1b[2Kcode', '\x1b[2K'],
+      ['x'.repeat(65), undefined],
+      [{ nested: true }, undefined],
+    ]) {
+      globalThis.fetch = async () => Response.json({ error: { code, message } }, { status: 400 });
+      await assert.rejects(api({ apiUrl: DEFAULT_API_URL }, 'GET', '/machine/me'), (error) => {
+        assert.ok(error instanceof ApiError);
+        assert.equal(error.code, 'http_error');
+        assert.equal(error.message, 'Request failed (400 http_error).');
+        return true;
+      });
+    }
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('a successful request is not failed by a busy local settings cache', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'greatping-cli-'));
+  const previous = process.env.XDG_CONFIG_HOME;
+  process.env.XDG_CONFIG_HOME = join(root, '.config');
+  try {
+    // A live process holds the settings lock, and the writer's wait runs out.
+    const dir = configDir();
+    mkdirSync(dir, { recursive: true, mode: 0o700 });
+    writeFileSync(join(dir, `.config-lock-${process.pid}-held`), '1');
+    const originalFetch = globalThis.fetch;
+    const originalNow = Date.now;
+    let skew = 0;
+    globalThis.fetch = async () => {
+      Date.now = () => {
+        skew += 10_000;
+        return originalNow() + skew;
+      };
+      return Response.json(
+        { id: 'req_1', status: 'pending' },
+        { status: 201, headers: { [PROJECT_LABELS_HEADER]: 'folder' } },
+      );
+    };
+    try {
+      const config = { apiUrl: DEFAULT_API_URL, machineToken: 't' };
+      const result = await api(config, 'POST', '/requests', { body: {} });
+      assert.deepEqual(result, { id: 'req_1', status: 'pending' });
+    } finally {
+      globalThis.fetch = originalFetch;
+      Date.now = originalNow;
+    }
+  } finally {
+    if (previous === undefined) delete process.env.XDG_CONFIG_HOME;
+    else process.env.XDG_CONFIG_HOME = previous;
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('a real redirect response cannot forward a credential or trigger a second request', async () => {
   const calls = [];
   const relay = createServer((request, response) => {
@@ -289,6 +454,10 @@ test('MCP client names map to alert hosts', async () => {
     ['cursor-vscode', 'cursor'],
     ['opencode', 'opencode'],
     ['gemini-cli-mcp-client', 'gemini-cli'],
+    ['qwen-cli-mcp-client-greatping', 'qwen-code'],
+    ['github-copilot-cli', 'copilot'],
+    // What the Antigravity CLI 1.5.17 sends (scripts/verify-antigravity.mjs).
+    ['antigravity-client', 'antigravity'],
     ['pi', 'pi'],
     ['pi-coding-agent', 'pi'],
     ['pipeline-runner', 'other'],

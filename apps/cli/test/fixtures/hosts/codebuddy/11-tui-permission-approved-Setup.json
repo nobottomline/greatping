@@ -1,0 +1,11 @@
+{
+  "session_id": "00000000-0000-4000-8000-000000000010",
+  "transcript_path": "<path>",
+  "cwd": "<path>",
+  "hook_event_name": "Setup",
+  "trigger": "init",
+  "permission_mode": "default",
+  "client": "CLI",
+  "version": "2.188.1",
+  "model": "custom-local:fixture-model"
+}

@@ -1,0 +1,15 @@
+{
+  "hook_event_name": "PostToolUse",
+  "tool_name": "exec",
+  "tool_input": {
+    "command": "<value>",
+    "login": true
+  },
+  "tool_use_id": "00000000-0000-4000-8000-000000000002",
+  "tool_response": {
+    "success": true,
+    "output": "<value>",
+    "error": null
+  },
+  "session_id": "fixture-session"
+}

@@ -1,0 +1,16 @@
+{
+  "session_id": "00000000-0000-4000-8000-000000000001",
+  "transcript_path": "<path>",
+  "cwd": "<path>",
+  "hook_event_name": "PermissionDenied",
+  "workspace_dirs": ["<path>"],
+  "model": "<model display name>",
+  "permission_mode": "default",
+  "tool_name": "Bash",
+  "tool_input": {
+    "command": "<value>",
+    "description": "<value>"
+  },
+  "tool_use_id": "call_fixture1",
+  "reason": "<text>"
+}

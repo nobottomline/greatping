@@ -1,0 +1,33 @@
+{
+  "cwd": "<path>",
+  "error": "<text>",
+  "hookEventName": "PostToolUseFailure",
+  "isInterrupt": false,
+  "mode": "yolo",
+  "sessionId": "sess_00000000-0000-4000-8000-000000000010",
+  "timestamp": "2026-01-01T00:00:00.000Z",
+  "toolCallId": "call_fixture_1",
+  "toolInput": {
+    "command": "<value>",
+    "description": "<value>"
+  },
+  "toolName": "Bash",
+  "traceId": "00000000-0000-4000-8000-000000000012",
+  "turnId": "turn_00000000-0000-4000-8000-000000000011",
+  "hook_event_name": "PostToolUseFailure",
+  "permission_mode": "yolo",
+  "session_id": "sess_00000000-0000-4000-8000-000000000010",
+  "transcript_path": "<path>",
+  "transcriptPath": "<path>",
+  "tool_name": "Bash",
+  "tool_input": {
+    "command": "<value>",
+    "description": "<value>"
+  },
+  "tool_use_id": "call_fixture_1",
+  "error_details": {
+    "message": "<text>",
+    "type": "tool_execution_failed"
+  },
+  "is_interrupt": false
+}

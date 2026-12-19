@@ -1,0 +1,16 @@
+{
+  "listener": "session/event",
+  "session": {
+    "$live": "Session",
+    "id": "session-00000000-0000-4000-9000-000000000012"
+  },
+  "event": {
+    "type": "approval/decided",
+    "seq": 17,
+    "time": 1767225600086,
+    "data": {
+      "id": "00000000-0000-4000-8000-000000000019",
+      "outcome": "unavailable"
+    }
+  }
+}

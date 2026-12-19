@@ -1,0 +1,8 @@
+{
+  "hook_event_name": "StopFailure",
+  "session_id": "session-260101-000000-0003",
+  "cwd": "<path>",
+  "project_path": "<path>",
+  "error": "server_error",
+  "error_details": "<text>"
+}

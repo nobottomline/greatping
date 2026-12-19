@@ -1,0 +1,8 @@
+{
+  "hook_event_name": "Stop",
+  "session_id": "session-260101-000000-0004",
+  "cwd": "<path>",
+  "project_path": "<path>",
+  "stop_hook_active": false,
+  "last_assistant_message": "<text>"
+}

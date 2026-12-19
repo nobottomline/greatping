@@ -1,88 +1,372 @@
 // Native adapters send only normalized lifecycle metadata to the installed CLI.
 // The serial, bounded queue keeps closing events behind opening events without
 // awaiting network delivery in host callbacks. No credentials or prompt text.
+// Events still queued when the host stops are handed to one detached process.
 import { spawn } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { dirname, isAbsolute, join } from 'node:path';
 import { createInterface } from 'node:readline';
-import { childEnvironment, readSettings } from './bridge.mjs';
+import { childEnvironment, readSettings, settingsPath } from './bridge.mjs';
+
+const QUEUE_LIMIT = 128;
+const CHILD_DEADLINE_MS = 8000;
+const SHUTDOWN_BUDGET_MS = 8500;
+const PROBE_MS = 3000;
+/** A local MCP runtime answers `initialize` well within this; other calls share it. */
+const STARTUP_MS = 10000;
+const disabled = () => process.env.GREATPING_DISABLE && process.env.GREATPING_DISABLE !== '0';
+const exited = (child) =>
+  new Promise((done) => {
+    if (child.exitCode !== null || child.signalCode !== null) done();
+    else {
+      child.once('exit', done);
+      child.once('error', done);
+    }
+  });
 
 export function events(host) {
-  let tail = Promise.resolve();
-  let pending = 0;
-  let stopped = false;
+  const queue = [];
   const children = new Set();
+  let current = null;
+  let draining = null;
+  let closed = null;
+  let batch = null;
+  let stamped = 0;
+
+  const settings = () => {
+    try {
+      const value = readSettings(host);
+      return value && !disabled() ? value : null;
+    } catch {
+      return null;
+    }
+  };
+  const hook = (value, extra = []) => [
+    ...value.launcher.args,
+    'hook',
+    host,
+    ...(value.finished ? ['--finished'] : []),
+    ...extra,
+  ];
+  const options = (value) => ({
+    stdio: ['pipe', 'ignore', 'ignore'],
+    env: childEnvironment(value.launcher),
+    // Hosts stop their server's process group on exit (an OpenCode 2 run
+    // signals its private server right after the turn): delivery must outlive
+    // that. The CLI bounds its own run.
+    detached: process.platform !== 'win32',
+    windowsHide: true,
+  });
+
+  // Whether the CLI accepts the remaining events as one ordered batch. Asked
+  // once per launcher while the host is still running, and remembered on disk
+  // for that launcher's files as they are now (a CLI replaced in place is
+  // asked again), so later hosts know from their first moment.
+  const remembered = () => join(dirname(settingsPath(host)), `${host}.capabilities.json`);
+  const identity = (value) => {
+    const files = [value.launcher.command, ...value.launcher.args].map((part) => {
+      if (!isAbsolute(part)) return part;
+      try {
+        return `${part}@${statSync(part).mtimeMs}`;
+      } catch {
+        return part;
+      }
+    });
+    return JSON.stringify(files);
+  };
+  const batches = (value) => {
+    const key = identity(value);
+    if (batch?.key === key) return batch.supported;
+    // The remembered answer stands in only until this start's own answer
+    // arrives: a launcher can stay the same file while the CLI behind it
+    // changes (a version manager's shim).
+    let saved;
+    try {
+      const stored = JSON.parse(readFileSync(remembered(), 'utf8'));
+      if (stored?.key === key && typeof stored.batch === 'boolean') saved = stored.batch;
+    } catch {
+      /* Not asked yet. */
+    }
+    const supported = new Promise((done) => {
+      let output = '';
+      let child;
+      try {
+        child = spawn(value.launcher.command, [...value.launcher.args, 'adapter-capabilities'], {
+          stdio: ['ignore', 'pipe', 'ignore'],
+          env: childEnvironment(value.launcher),
+          // A host stopping right after its first turn must not stop the
+          // question before it is answered.
+          detached: process.platform !== 'win32',
+          // No console window flashes on Windows for each CLI process.
+          windowsHide: true,
+        });
+      } catch {
+        // Could not ask (out of processes, say): no answer, not a no.
+        done(undefined);
+        return;
+      }
+      // The host may stop meanwhile: the probe never keeps it running.
+      const timer = setTimeout(() => child.kill('SIGKILL'), PROBE_MS);
+      timer.unref();
+      child.stdout.on('data', (chunk) => {
+        output += chunk;
+      });
+      child.unref();
+      child.stdout.unref?.();
+      const finish = (supported) => {
+        clearTimeout(timer);
+        done(supported);
+      };
+      child.once('error', () => finish(undefined));
+      child.once('close', (code) => {
+        // Only a CLI that ran and answered counts; a failed run is no answer.
+        if (code !== 0) {
+          finish(undefined);
+          return;
+        }
+        const answer = output.trim().split(',').includes('hook-batch');
+        if (batch?.key === key) batch.known = answer;
+        // Whole or not at all: another host process reads this while it is written.
+        const file = remembered();
+        const temporary = `${file}.${process.pid}.${randomUUID()}.tmp`;
+        try {
+          writeFileSync(temporary, JSON.stringify({ key, batch: answer }), { mode: 0o600 });
+          renameSync(temporary, file);
+        } catch {
+          /* Asked again next time. */
+        } finally {
+          try {
+            rmSync(temporary, { force: true });
+          } catch {
+            /* Best-effort cleanup never blocks finishing the probe. */
+          }
+        }
+        finish(answer);
+      });
+    });
+    batch = { key, supported, known: saved };
+    return supported;
+  };
+  {
+    // Asked up front, so a host stopping soon after its first turn knows.
+    const value = settings();
+    if (value) batches(value);
+  }
+
+  async function drain() {
+    while (queue.length) {
+      const input = queue.shift();
+      const value = settings();
+      if (!value) continue;
+      batches(value);
+      await new Promise((done) => {
+        let child;
+        try {
+          child = spawn(value.launcher.command, hook(value), options(value));
+        } catch {
+          done();
+          return;
+        }
+        current = child;
+        children.add(child);
+        const timer = setTimeout(() => child.kill('SIGKILL'), CHILD_DEADLINE_MS);
+        const finish = () => {
+          clearTimeout(timer);
+          children.delete(child);
+          if (current === child) current = null;
+          done();
+        };
+        child.once('error', finish);
+        child.once('close', finish);
+        child.stdin.on('error', () => {});
+        child.stdin.end(JSON.stringify(input));
+      });
+    }
+  }
+  const run = () => {
+    draining ??= drain()
+      .catch(() => {})
+      .finally(() => {
+        draining = null;
+        if (queue.length) run();
+      });
+  };
+
   return {
     send(input) {
-      if (stopped || pending >= 128) return;
-      pending++;
-      tail = tail
-        .then(async () => {
-          if (stopped) return;
-          let settings;
-          try {
-            settings = readSettings(host);
-          } catch {
-            return;
-          }
-          if (!settings || (process.env.GREATPING_DISABLE && process.env.GREATPING_DISABLE !== '0'))
-            return;
-          await new Promise((done) => {
-            const child = spawn(
-              settings.launcher.command,
-              [
-                ...settings.launcher.args,
-                'hook',
-                host,
-                ...(settings.finished ? ['--finished'] : []),
-              ],
-              {
-                stdio: ['pipe', 'ignore', 'ignore'],
-                env: childEnvironment(settings.launcher),
-              },
-            );
-            children.add(child);
-            const timer = setTimeout(() => child.kill('SIGKILL'), 8000);
-            const finish = () => {
-              clearTimeout(timer);
-              children.delete(child);
-              done();
-            };
-            child.once('error', finish);
-            child.once('close', finish);
-            child.stdin.on('error', () => {});
-            child.stdin.end(JSON.stringify(input));
-          });
-        })
-        .catch(() => {})
-        .finally(() => {
-          pending--;
-        });
+      if (closed !== null || queue.length >= QUEUE_LIMIT) return;
+      // Stamped in the order this queue takes events: the CLI drops an event
+      // older than one it already handled for the thread, such as the tail of
+      // a stopped host arriving after a new run's first events.
+      // Strictly increasing even if the clock goes back.
+      stamped = Math.max(Date.now(), stamped + 1);
+      queue.push({ ...input, at: stamped });
+      run();
     },
-    async close() {
-      // Host shutdown has a fixed budget, including a hung network/runtime.
+    close() {
+      closed ??= shutdown();
+      return closed;
+    },
+  };
+
+  async function shutdown() {
+    const deadline = Date.now() + SHUTDOWN_BUDGET_MS;
+    // Shutdown flushes within a fixed budget. Detached hooks (POSIX) finish
+    // even when the host exits before that.
+    const flush = async (processes) => {
       let timer;
       await Promise.race([
-        tail,
+        Promise.all(processes.map(exited)),
         new Promise((done) => {
-          timer = setTimeout(done, 8500);
+          timer = setTimeout(done, Math.max(0, deadline - Date.now()));
         }),
       ]);
       clearTimeout(timer);
-      stopped = true;
-      for (const child of children) child.kill('SIGKILL');
+    };
+    const rest = queue.splice(0);
+    const value = rest.length ? settings() : null;
+    if (!value) {
+      if (current) await flush([current]);
+      return;
+    }
+    // The host may exit right after this: hand the remaining events to one
+    // detached CLI process that handles them in order once the running hook
+    // has exited. A finished turn is usually the last event of all.
+    // This start's answer decides; until it arrives, the remembered one, and
+    // without either (a first run stopping at once) hand over anyway: the CLI
+    // that installed the adapter takes batches.
+    let timer;
+    const pending = batches(value);
+    const answer = await Promise.race([
+      pending,
+      new Promise((done) => {
+        timer = setTimeout(done, 250, undefined);
+      }),
+    ]);
+    const supported = answer ?? batch?.known ?? true;
+    clearTimeout(timer);
+    if (supported) {
+      const waiting = current ? [current] : [];
+      try {
+        const after = current?.pid ? ['--after', String(current.pid)] : [];
+        const child = spawn(
+          value.launcher.command,
+          hook(value, ['--batch', ...after]),
+          options(value),
+        );
+        child.once('error', () => {});
+        child.stdin.on('error', () => {});
+        child.stdin.end(`${rest.map((input) => JSON.stringify(input)).join('\n')}\n`);
+        child.unref();
+        waiting.push(child);
+      } catch {
+        /* Alerts fail open. */
+      }
+      await flush(waiting);
+      return;
+    }
+    // An older CLI takes one event per process: deliver within a fixed
+    // budget, including a hung network or runtime.
+    queue.push(...rest);
+    run();
+    await Promise.race([
+      draining,
+      new Promise((done) => {
+        timer = setTimeout(done, Math.max(0, deadline - Date.now()));
+      }),
+    ]);
+    clearTimeout(timer);
+    queue.length = 0;
+    for (const child of children) child.kill('SIGKILL');
+  }
+}
+
+/**
+ * How long a host prompt must stay open before it alerts. Hosts and clients
+ * answer some prompts themselves within milliseconds: `opencode run` rejects
+ * or auto-approves every permission and cancels questions, and auto-accept
+ * modes reply at once. Those were never waiting for the user.
+ */
+export const PROMPT_DELAY_MS = 1500;
+
+/**
+ * Prompt alerts of one adapter instance. An opening is sent only once the
+ * prompt has stayed open for the delay; a close before then sends nothing.
+ * Every other close is sent: the CLI holds the marks and ignores closes it
+ * never opened, including across host restarts.
+ */
+export function prompts(queue, delay = PROMPT_DELAY_MS) {
+  const waiting = new Map();
+  const opened = new Map();
+  /**
+   * Drops prompts still within their delay, as after a gap in the host's
+   * events. Alerts already sent stay known, so their session's end still
+   * closes them although the prompt's own reply may have been missed.
+   */
+  const cancelPending = () => {
+    for (const pending of waiting.values()) clearTimeout(pending.timer);
+    waiting.clear();
+  };
+  return {
+    open(input) {
+      const { correlation, session_id: session } = input;
+      if (waiting.has(correlation) || opened.has(correlation)) return;
+      const timer = setTimeout(() => {
+        waiting.delete(correlation);
+        opened.set(correlation, session);
+        queue.send({ ...input, hook_event_name: 'PromptOpen' });
+      }, delay);
+      // A host exiting with the prompt open was never waiting for the user.
+      timer.unref?.();
+      waiting.set(correlation, { timer, session });
+    },
+    close(input) {
+      const { correlation } = input;
+      const pending = waiting.get(correlation);
+      if (pending) {
+        clearTimeout(pending.timer);
+        waiting.delete(correlation);
+        return;
+      }
+      opened.delete(correlation);
+      queue.send({ ...input, hook_event_name: 'PromptClose' });
+    },
+    /** Forgets the session's prompts; true when one of them had alerted. */
+    end(session) {
+      for (const [correlation, pending] of waiting)
+        if (pending.session === session) {
+          clearTimeout(pending.timer);
+          waiting.delete(correlation);
+        }
+      let alerted = false;
+      for (const [correlation, owner] of opened)
+        if (owner === session) {
+          opened.delete(correlation);
+          alerted = true;
+        }
+      return alerted;
+    },
+    cancelPending,
+    clear() {
+      cancelPending();
+      opened.clear();
     },
   };
 }
 
 // A short-lived local MCP connection uses the CLI's authoritative schemas and
 // operations. No second transport, pairing store or native-host dependency.
-export async function mcp(host, method, params, { signal, cwd } = {}) {
+export async function mcp(host, method, params, { signal, cwd, startupMs = STARTUP_MS } = {}) {
   signal?.throwIfAborted();
+  const asking = method === 'tools/call' && params?.name === 'ask_user';
   const settings = readSettings(host);
   if (!settings) throw new Error(`Configure GreatPing with greatping setup ${host}.`);
   const child = spawn(settings.launcher.command, [...settings.launcher.args, 'mcp'], {
     cwd,
     stdio: ['pipe', 'pipe', 'ignore'],
     env: childEnvironment(settings.launcher),
+    windowsHide: true,
   });
   const lines = createInterface({ input: child.stdout });
   let next = 0;
@@ -116,7 +400,7 @@ export async function mcp(host, method, params, { signal, cwd } = {}) {
     clearTimeout(deadline);
     for (const [requestId, item] of waiting) {
       // Initialization cannot have created a phone question.
-      if (item.method !== 'tools/call' || params?.name !== 'ask_user') {
+      if (item.method !== 'tools/call' || !asking) {
         item.reject(cancellationError(true));
         waiting.delete(requestId);
         continue;
@@ -137,12 +421,9 @@ export async function mcp(host, method, params, { signal, cwd } = {}) {
     // (1s total), and runtime scheduling.
     cancellationTimer = setTimeout(stop, cancellationBudget);
   };
-  const deadline = setTimeout(
-    abort,
-    method === 'tools/call' && params?.name === 'ask_user'
-      ? ((params.arguments?.timeoutSeconds ?? 1800) + 15) * 1000
-      : 10000,
-  );
+  // Starting the runtime has its own short deadline: a question's answer time
+  // starts only once it can be asked.
+  let deadline = setTimeout(abort, startupMs);
   signal?.addEventListener('abort', abort, { once: true });
   lines.on('line', (line) => {
     try {
@@ -197,13 +478,19 @@ export async function mcp(host, method, params, { signal, cwd } = {}) {
     )
       cancellationBudget = advertised.timeoutMs;
     signal?.throwIfAborted();
+    if (asking) {
+      clearTimeout(deadline);
+      const raw = params.arguments?.timeoutSeconds;
+      const secs =
+        typeof raw === 'number' && Number.isFinite(raw) && raw > 0 ? Math.min(raw, 86400) : 1800;
+      deadline = setTimeout(abort, (secs + 40) * 1000);
+    }
     child.stdin.write(
       `${JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' })}\n`,
     );
-    const value =
-      method === 'tools/call' && params?.name === 'ask_user'
-        ? { ...params, _meta: { ...params._meta, 'greatping/cancellation': 1 } }
-        : params;
+    const value = asking
+      ? { ...params, _meta: { ...params._meta, 'greatping/cancellation': 1 } }
+      : params;
     return await request(method, value);
   } finally {
     clearTimeout(deadline);

@@ -1,0 +1,271 @@
+{
+  "host": "mistral-vibe",
+  "displayName": "Mistral Vibe",
+  "version": "3.2.0",
+  "package": "PyPI mistral-vibe==3.2.0 (github.com/mistralai/mistral-vibe)",
+  "installMethod": "uv venv --python 3.12 + uv pip install mistral-vibe==3.2.0 into a disposable venv (official: uv tool install mistral-vibe)",
+  "testedAt": "2026-12-02",
+  "producedBy": "real-run",
+  "platform": "darwin arm64, TUI driven through a pty (pyte), plus vibe -p",
+  "config": {
+    "paths": [
+      "$VIBE_HOME/hooks.toml (default ~/.vibe/hooks.toml)",
+      "<project>/.vibe/hooks.toml (only in a trusted folder)",
+      "plugin hooks: <plugin>/ai.mistral.vibe/hooks.toml"
+    ],
+    "format": "TOML array of tables [[hooks]] with name (required, unique per file), type, command (shell string), match, timeout (s, default 60), strict, description. Separate from config.toml.",
+    "projectFiles": [".vibe/hooks.toml"],
+    "trust": "project hooks need the folder in ~/.vibe/trusted_folders.toml; -p never trusts unless --trust; user-level hooks always run",
+    "providerWithoutAccount": "[[providers]] name/api_base/api_key_env_var/backend='generic' + [[models]] name/provider/alias, active_model=alias, enable_model_catalog=false, enable_builtin_models=false; VIBE_TEST_DISABLE_KEYRING=1 stops it reading the macOS Keychain"
+  },
+  "hooks": {
+    "events": [
+      "session_start",
+      "pre_agent",
+      "pre_llm",
+      "post_llm",
+      "pre_tool",
+      "post_tool",
+      "post_agent",
+      "notification",
+      "session_end"
+    ],
+    "notificationTypes": ["approval_requested", "question_asked", "turn_completed", "turn_failed"],
+    "observed": [
+      "session_start",
+      "pre_agent",
+      "pre_llm",
+      "post_llm",
+      "pre_tool",
+      "post_tool",
+      "post_agent",
+      "notification",
+      "session_end"
+    ],
+    "delivery": "mixed",
+    "deliveryDetail": "pre_agent/pre_llm/post_llm/pre_tool/post_tool/post_agent are awaited (they can deny); notification and session_end run in the background, output ignored; session_start awaited before the first message reaches the model. On quit Vibe waits at most 2 s for running session_end/notification hooks, then kills them.",
+    "timeoutDefault": 60,
+    "timeoutField": "timeout (seconds, float); exceeding it kills the process tree",
+    "outputSemantics": "exit 0 + empty stdout = pass; exit 0 + JSON {decision, reason, system_message, hook_specific_output} = act; any other stdout or non-zero exit = failure path (blocks only with strict=true on strict types). A logging hook must print nothing."
+  },
+  "sessionIdField": "session_id (UUID-shaped; parent_session_id set inside subagents)",
+  "timestampField": null,
+  "cwdField": "cwd",
+  "turnIdField": "turn_id (turn-<hex>) on pre_agent/pre_llm/post_llm/post_agent only; not on notification or tool events",
+  "toolCallIdField": "tool_call_id on pre_tool/post_tool and post_llm.tool_calls[]; NOT on notification",
+  "envMarkers": [
+    {
+      "name": "VIBE_APP_SERVER_BIN",
+      "valueShape": "absolute path to vibe-app-server",
+      "inHookEnv": true,
+      "leaksToShellTool": true
+    },
+    {
+      "name": "PYDANTIC_ERRORS_INCLUDE_URL",
+      "valueShape": "0",
+      "inHookEnv": true,
+      "leaksToShellTool": true
+    },
+    {
+      "name": "VIBE_SESSION",
+      "valueShape": "1",
+      "inHookEnv": false,
+      "leaksToShellTool": true
+    },
+    {
+      "name": "NONINTERACTIVE / NO_TTY / CI=true / PAGER=cat / DEBIAN_FRONTEND",
+      "valueShape": "constants",
+      "inHookEnv": false,
+      "leaksToShellTool": true
+    }
+  ],
+  "events": [
+    {
+      "file": "01-tui-startup-session_start.json",
+      "event": "session_start",
+      "scenario": "tui-startup",
+      "sequence": 1
+    },
+    {
+      "file": "02-permission-approved-pre_agent.json",
+      "event": "pre_agent",
+      "scenario": "permission-approved",
+      "sequence": 2
+    },
+    {
+      "file": "03-permission-approved-pre_llm.json",
+      "event": "pre_llm",
+      "scenario": "permission-approved",
+      "sequence": 3
+    },
+    {
+      "file": "04-permission-approved-post_llm.json",
+      "event": "post_llm",
+      "scenario": "permission-approved",
+      "sequence": 4,
+      "notes": "finish_reason tool_call"
+    },
+    {
+      "file": "05-permission-approved-pre_tool.json",
+      "event": "pre_tool",
+      "scenario": "permission-approved",
+      "sequence": 5,
+      "notes": "fires for every tool call, before the approval prompt"
+    },
+    {
+      "file": "06-permission-approved-notification.json",
+      "event": "notification",
+      "scenario": "permission-approved",
+      "sequence": 6,
+      "notes": "approval_requested; no tool_call_id: correlate with the pre_tool just before it"
+    },
+    {
+      "file": "07-permission-approved-post_tool.json",
+      "event": "post_tool",
+      "scenario": "permission-approved",
+      "sequence": 7,
+      "notes": "only after the tool body finished (late closing for long commands)"
+    },
+    {
+      "file": "08-permission-approved-post_llm.json",
+      "event": "post_llm",
+      "scenario": "permission-approved",
+      "sequence": 8,
+      "notes": "finish_reason stop"
+    },
+    {
+      "file": "09-permission-approved-post_agent.json",
+      "event": "post_agent",
+      "scenario": "permission-approved",
+      "sequence": 9
+    },
+    {
+      "file": "10-permission-approved-notification.json",
+      "event": "notification",
+      "scenario": "permission-approved",
+      "sequence": 10,
+      "notes": "turn_completed"
+    },
+    {
+      "file": "11-permission-denied-notification.json",
+      "event": "notification",
+      "scenario": "permission-denied",
+      "sequence": 11,
+      "notes": "approval_requested"
+    },
+    {
+      "file": "12-permission-denied-post_tool.json",
+      "event": "post_tool",
+      "scenario": "permission-denied",
+      "sequence": 12,
+      "notes": "DOES fire on user denial in 3.2.0: tool_status failure, tool_error 'Tool execution denied by approval callback' (bundled docs say it does not)"
+    },
+    {
+      "file": "13-permission-esc-rejected-post_tool.json",
+      "event": "post_tool",
+      "scenario": "permission-esc-rejected",
+      "sequence": 13,
+      "notes": "Esc at the approval prompt = deny"
+    },
+    {
+      "file": "14-permission-ctrlc-post_tool.json",
+      "event": "post_tool",
+      "scenario": "permission-ctrlc",
+      "sequence": 14,
+      "notes": "Ctrl-C at the approval prompt = deny, turn continues"
+    },
+    {
+      "file": "15-question-answered-pre_tool.json",
+      "event": "pre_tool",
+      "scenario": "question-answered",
+      "sequence": 15
+    },
+    {
+      "file": "16-question-answered-notification.json",
+      "event": "notification",
+      "scenario": "question-answered",
+      "sequence": 16,
+      "notes": "question_asked; no tool_call_id"
+    },
+    {
+      "file": "17-question-answered-post_tool.json",
+      "event": "post_tool",
+      "scenario": "question-answered",
+      "sequence": 17
+    },
+    {
+      "file": "18-question-cancelled-post_tool.json",
+      "event": "post_tool",
+      "scenario": "question-cancelled",
+      "sequence": 18,
+      "notes": "Esc cancels: tool_status success, tool_output.cancelled true"
+    },
+    {
+      "file": "19-api-error-400-notification.json",
+      "event": "notification",
+      "scenario": "api-error-400",
+      "sequence": 19,
+      "notes": "turn_failed; no post_llm/post_agent"
+    },
+    {
+      "file": "20-api-error-500-notification.json",
+      "event": "notification",
+      "scenario": "api-error-500",
+      "sequence": 20,
+      "notes": "turn_failed after Vibe's retry"
+    },
+    {
+      "file": "21-headless-approval-notification.json",
+      "event": "notification",
+      "scenario": "headless-approval",
+      "sequence": 21,
+      "notes": "vibe -p: approval_requested fires, then denied 12 ms later"
+    },
+    {
+      "file": "22-headless-approval-post_tool.json",
+      "event": "post_tool",
+      "scenario": "headless-approval",
+      "sequence": 22,
+      "notes": "vibe -p auto-deny"
+    },
+    {
+      "file": "23-tui-exit-session_end.json",
+      "event": "session_end",
+      "scenario": "tui-exit",
+      "sequence": 23,
+      "notes": "/exit"
+    },
+    {
+      "file": "24-tui-sigterm-with-approval-open-session_end.json",
+      "event": "session_end",
+      "scenario": "tui-sigterm-with-approval-open",
+      "sequence": 24,
+      "notes": "SIGTERM while an approval prompt was open: session_end exit, no closing for the approval"
+    }
+  ],
+  "closings": {
+    "permission": "approved: post_tool (tool_status success) only after the tool body finishes, no event at the moment of approval; denied (menu Deny, Esc, Ctrl-C at the prompt): post_tool with tool_status failure and tool_error 'Tool execution denied by approval callback' right after the decision; then pre_llm of the same turn. Correlate the notification with the pre_tool fired just before it (same session, tool_name).",
+    "question": "post_tool of ui.ask_user_question (answered: cancelled false; Esc: cancelled true), right after the user acts",
+    "elicitation": "not tested; no elicitation notification type exists",
+    "finished": "notification turn_completed (also post_agent); next pre_agent",
+    "error": "notification turn_failed (no post_llm/post_agent); next pre_agent",
+    "interrupt": "nothing fires (no post_llm, post_agent or notification); only the next pre_agent or session_end",
+    "sessionEnd": "session_end reason exit (/exit, end of -p, SIGTERM); not after SIGKILL or crash; an approval still open at exit gets no closing"
+  },
+  "gaps": [
+    "No event at the moment a permission is approved; long-running approved tools close late (post_tool at the end)",
+    "notification carries no tool_call_id or turn_id",
+    "No timestamp field: use the hook start time",
+    "Interrupts emit nothing",
+    "MCP elicitation not exercised",
+    "Subagent approvals also produce approval_requested (parent_session_id set; per docs, not observed)"
+  ],
+  "notes": [
+    "post_tool fires on user denial with tool_status failure, contradicting Vibe's bundled SKILL.md",
+    "approval_requested fires only when a prompt is actually shown (auto-allowed ls and --auto-approve: none); in vibe -p it fires and is auto-denied ~12 ms later, so the hold window suppresses it",
+    "session_start fires at TUI launch, before the first message",
+    "tool_name in payloads is qualified (file_system.bash, ui.ask_user_question, mcp_<server>.<tool>)",
+    "Vibe reports Claude Code/Kimi plugin hooks as config issues and does not run them: it does not import ~/.claude/settings.json hooks",
+    "Without VIBE_TEST_DISABLE_KEYRING=1 Vibe reads API keys from the macOS Keychain (service ai.mistral.vibe, legacy vibe) even with HOME redirected"
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "id": "evt_fixture49",
+  "type": "question.replied",
+  "properties": {
+    "sessionID": "ses_fixture46",
+    "requestID": "que_fixture45",
+    "answers": [["<value>"]]
+  }
+}

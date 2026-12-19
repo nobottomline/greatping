@@ -1,5 +1,5 @@
 {
-  "$schema": "https://unpkg.com/knip@6.39.0/schema.json",
+  "$schema": "https://unpkg.com/knip@6.45.1/schema.json",
   "ignoreExportsUsedInFile": true,
   "workspaces": {
     ".": {
@@ -7,10 +7,12 @@
         "scripts/**/*.mjs",
         "plugins/**/{bridge,native}.mjs",
         "plugins/*/greatping/index.js",
-        "plugins/shared/{opencode,pi}.js",
-        "plugins/shared/windows-command.d.mts"
+        "plugins/shared/{opencode,pi,kilo}.js",
+        "plugins/shared/{windows-command,semver}.d.mts",
+        "plugins/*/greatping/**/{windows-command,semver}.mjs"
       ],
-      "ignoreDependencies": ["@earendil-works/pi-ai"]
+      "ignoreDependencies": ["@earendil-works/pi-ai"],
+      "ignoreBinaries": ["codex"]
     },
     "apps/cli": {
       "ignoreBinaries": ["scutil", "hostnamectl"],

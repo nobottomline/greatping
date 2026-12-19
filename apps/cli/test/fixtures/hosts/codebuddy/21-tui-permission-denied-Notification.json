@@ -1,0 +1,15 @@
+{
+  "session_id": "00000000-0000-4000-8000-000000000012",
+  "transcript_path": "<path>",
+  "cwd": "<path>",
+  "hook_event_name": "Notification",
+  "message": "needs your permission to use <tool>",
+  "notification_type": "permission_prompt",
+  "title": "CodeBuddy Code",
+  "agent_type": "cli",
+  "permission_mode": "default",
+  "client": "CLI",
+  "version": "2.188.1",
+  "generation_id": "fixture14",
+  "model": "custom-local:fixture-model"
+}

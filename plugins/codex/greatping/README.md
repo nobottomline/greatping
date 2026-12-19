@@ -1,8 +1,8 @@
 # GreatPing for Codex
 
-Phone alerts when Codex finishes a turn, with explicit GreatPing MCP tools.
+Phone alerts when Codex finishes a turn or asks a question, with explicit GreatPing MCP tools.
 
-This preview plugin requires an installed GreatPing CLI >=0.4.0 and <1.0.0,
+This plugin requires an installed GreatPing CLI >=0.4.0 and <2.0.0,
 and Node.js >=22.20.0 available to the host. It does not download a runtime or
 pair your computer. Run `greatping login` yourself if pairing is needed.
 
@@ -15,7 +15,7 @@ node scripts/bridge.mjs codex check
 ```
 
 Configure once; the launcher is stored outside the plugin cache and survives
-plugin updates. Completion alerts are on by default; pass `--no-finished` to configure to disable them. Review and trust hooks in `/hooks`; installing a plugin does not grant trust. Native permissions and questions are not automatically covered.
+plugin updates. Completion alerts are on by default; pass `--no-finished` to configure to disable them. Review and trust hooks in `/hooks`; installing a plugin does not grant trust. Codex questions (its question tool, in Plan mode) alert with them; native approvals are not covered.
 
 If CLI integrations already exist, migrate them through their installer.
 Plugin hooks stand by while legacy CLI hooks are installed, and plugin MCP

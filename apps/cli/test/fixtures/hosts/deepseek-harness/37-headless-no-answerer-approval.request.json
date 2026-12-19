@@ -1,0 +1,30 @@
+{
+  "listener": "approval/request",
+  "mode": "waterfall",
+  "observeOnly": true,
+  "request": {
+    "agent": {
+      "$live": "Agent",
+      "id": "session-00000000-0000-4000-9000-000000000012",
+      "sessionId": "session-00000000-0000-4000-9000-000000000012",
+      "status": "running"
+    },
+    "toolName": "bash",
+    "callId": "call_fixture20",
+    "reason": "<text>",
+    "displayReason": {
+      "en": "<text>",
+      "zh": "<text>",
+      "ja": "<text>",
+      "es": "<text>",
+      "fr": "<text>",
+      "de": "<text>",
+      "ru": "<text>",
+      "pt": "<text>"
+    },
+    "signal": {
+      "$live": "AbortSignal",
+      "aborted": false
+    }
+  }
+}

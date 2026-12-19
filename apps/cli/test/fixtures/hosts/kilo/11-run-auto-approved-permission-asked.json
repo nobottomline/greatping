@@ -1,0 +1,18 @@
+{
+  "id": "evt_fixture19",
+  "type": "permission.asked",
+  "properties": {
+    "id": "per_fixture20",
+    "sessionID": "ses_fixture21",
+    "permission": "bash",
+    "patterns": ["<text>"],
+    "metadata": {
+      "command": "<command>"
+    },
+    "always": ["<text>"],
+    "tool": {
+      "messageID": "msg_fixture22",
+      "callID": "call_fixture23"
+    }
+  }
+}

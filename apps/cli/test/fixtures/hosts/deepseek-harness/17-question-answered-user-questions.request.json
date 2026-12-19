@@ -1,0 +1,34 @@
+{
+  "listener": "user-questions/request",
+  "mode": "waterfall",
+  "observeOnly": true,
+  "request": {
+    "questions": [
+      {
+        "id": "fixture9",
+        "question": "<question>",
+        "header": "<question>",
+        "options": [
+          {
+            "label": "<text>",
+            "description": "<text>"
+          },
+          {
+            "label": "<text>",
+            "description": "<text>"
+          }
+        ]
+      }
+    ],
+    "agent": {
+      "$live": "Agent",
+      "id": "sdk-session-5",
+      "sessionId": "sdk-session-5",
+      "status": "running"
+    },
+    "signal": {
+      "$live": "AbortSignal",
+      "aborted": false
+    }
+  }
+}

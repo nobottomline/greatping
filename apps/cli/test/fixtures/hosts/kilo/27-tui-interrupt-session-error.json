@@ -1,0 +1,13 @@
+{
+  "id": "evt_fixture53",
+  "type": "session.error",
+  "properties": {
+    "sessionID": "ses_fixture54",
+    "error": {
+      "name": "MessageAbortedError",
+      "data": {
+        "message": "<text>"
+      }
+    }
+  }
+}

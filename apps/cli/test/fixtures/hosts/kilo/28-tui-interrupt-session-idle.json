@@ -1,0 +1,7 @@
+{
+  "id": "evt_fixture55",
+  "type": "session.idle",
+  "properties": {
+    "sessionID": "ses_fixture54"
+  }
+}

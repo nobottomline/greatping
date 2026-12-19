@@ -1,0 +1,13 @@
+{
+  "hook_event_name": "TaskStarted",
+  "session_id": "session_fixture24",
+  "cwd": "<path>",
+  "client_type": "kimi_code_cli",
+  "session_title": "<text>",
+  "task_id": "askuserquestion-fixture26",
+  "kind": "question",
+  "description": "<text>",
+  "status": "running",
+  "detached": true,
+  "started_at": 1767225600000
+}

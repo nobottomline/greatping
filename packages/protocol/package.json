@@ -6,6 +6,7 @@
   "types": "./src/index.ts",
   "exports": {
     ".": "./src/index.ts",
+    "./constants": "./src/constants.ts",
     "./crypto": "./src/crypto/index.ts",
     "./diagnostics": "./src/diagnostics.ts",
     "./links": "./src/links.ts"
@@ -18,9 +19,10 @@
     "@noble/ciphers": "^2.4.0",
     "@noble/curves": "^2.4.0",
     "@noble/hashes": "^2.4.0",
-    "zod": "^4.6.5"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@types/node": "22.20.4",
     "typescript": "~5.9.3",
     "vitest": "^4.1.11"
   }

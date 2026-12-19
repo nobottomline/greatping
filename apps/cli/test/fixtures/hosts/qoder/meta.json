@@ -1,0 +1,323 @@
+{
+  "host": "qoder",
+  "displayName": "Qoder CLI",
+  "version": "1.1.104",
+  "package": "@qoder-ai/qodercli",
+  "installMethod": "npm install --prefix <tmp> @qoder-ai/qodercli@1.1.104 --ignore-scripts (postinstall only configures PATH and warns about ripgrep)",
+  "testedAt": "2026-12-03",
+  "producedBy": "mixed",
+  "platform": "darwin-arm64, Node 24",
+  "blocker": "Every model call needs a logged-in Qoder account: custom providers (settings.providers) are gated by Cpd(): authenticated account with featureSwitches.allow_byok>=2, or SDK mode with QODER_SDK_CUSTOM_BASE_URL_BYOK=1 plus the same account flag. -p exits 'Not logged in \u00b7 Please run /login' (NonInteractiveAuthRequiredError); with security.auth.useExternal=true it starts and fails at the first model call ('... before using Qoder models'). No account was created; no tool call, permission prompt, question or turn could be produced.",
+  "config": {
+    "paths": [
+      "~/.qoder/settings.json (user)",
+      "<project>/.qoder/settings.json (project)",
+      "<project>/.qoder/settings.local.json (local)",
+      "~/.qoder-cn/settings.json (CN build @qodercn-ai/qoderclicn, bin qoderclicn)",
+      "--config-dir <dir> / QODER_CONFIG_DIR override the user root",
+      "--settings <json|file> (flag layer)"
+    ],
+    "format": "JSON (parsed as JSONC), Claude Code hook schema: hooks.<Event>[] = {matcher?, sequential?, hooks:[{type:'command', command, args?, shell?, timeout?(s), async?, asyncRewake?, statusMessage?, once?}]}; also type http|prompt|agent",
+    "projectFiles": [".qoder/settings.json", ".qoder/settings.local.json"],
+    "trust": "security.folderTrust.enabled (default true). Interactive TUI in an untrusted folder: trust dialog; user hooks are blocked per execution ('Security: Blocked execution of hook (user) in untrusted folder', debug log only), project/local hooks not loaded. Trust = permissions.trustDirectories or permissions.additionalDirectories in USER settings, prefix match after realpath (a parent dir covers subdirs; /tmp spelling matched /private/tmp). Non-interactive (-p, stdin or stdout not a TTY, CI=true, stream-json) is always treated as trusted: hooks run without trustDirectories (observed).",
+    "claudeImport": "No runtime import: hooks in ~/.claude/settings.json and <project>/.claude/settings.json did not run (real run). Only the explicit one-time copy 'qodercli hooks migrate --from-claude' (project .claude/settings(.local).json -> .qoder/settings.json, $CLAUDE_PROJECT_DIR rewritten to $QODER_PROJECT_DIR)."
+  },
+  "hooks": {
+    "events": [
+      "ImagePrepare",
+      "PreToolUse",
+      "PostToolUse",
+      "PostToolUseFailure",
+      "SubagentStart",
+      "Notification",
+      "SubagentStop",
+      "SessionStart",
+      "Setup",
+      "SessionEnd",
+      "PreCompact",
+      "PostCompact",
+      "PreModelSwitch",
+      "PostModelSwitch",
+      "Stop",
+      "QueryEnd",
+      "UserPromptSubmit",
+      "ConfigChange",
+      "StopFailure",
+      "TeammateIdle",
+      "InstructionsLoaded",
+      "CwdChanged",
+      "FileChanged",
+      "WorktreeCreate",
+      "WorktreeRemove",
+      "Elicitation",
+      "ElicitationResult",
+      "TaskCreated",
+      "TaskCompleted",
+      "PermissionRequest",
+      "PermissionDenied"
+    ],
+    "observed": ["SessionStart", "SessionEnd"],
+    "delivery": "sync by default (awaited, parallel within an event unless sequential:true); per-hook async:true runs in background; QueryEnd always inline; Notification and the TUI PermissionRequest are not awaited by the caller",
+    "timeoutDefault": "command 600 s, http 600 s, prompt 30 s, agent 60 s; SessionEnd clamped 1.5-60 s; QueryEnd clamped 5-15 s",
+    "timeoutField": "timeout (seconds) per hook",
+    "outputSemantics": "Claude-compatible: exit 2 = blocking error; JSON stdout with decision/hookSpecificOutput (PermissionRequest decision.behavior allow|deny, PreToolUse allow|ask|deny, Elicitation action); empty stdout and exit 0 = no decision. Abort signal kills the hook's process group."
+  },
+  "sessionIdField": "session_id",
+  "timestampField": null,
+  "cwdField": "cwd (plus workspace_dirs[])",
+  "envMarkers": [
+    {
+      "name": "QODER_HOOK_SOURCE",
+      "valueShape": "\"cli\"",
+      "inHookEnv": true,
+      "leaksToShellTool": false,
+      "evidence": "real hook env; set only in the CLI hook runner's prepareEnv (source)"
+    },
+    {
+      "name": "QODER_HOOK_VERSION",
+      "valueShape": "CLI version, e.g. 1.1.104",
+      "inHookEnv": true,
+      "leaksToShellTool": false,
+      "evidence": "real hook env; hook runner only (source)"
+    },
+    {
+      "name": "QODER_PROJECT_DIR",
+      "valueShape": "<path>",
+      "inHookEnv": true,
+      "leaksToShellTool": false,
+      "evidence": "real hook env; set only in hook prepareEnv and ${QODER_PROJECT_DIR} placeholder expansion (source)"
+    },
+    {
+      "name": "CLAUDE_PROJECT_DIR",
+      "valueShape": "<path>",
+      "inHookEnv": true,
+      "leaksToShellTool": false,
+      "evidence": "real hook env: Qoder sets it for Claude-compatible hook commands; NOT a Claude marker here"
+    },
+    {
+      "name": "QODER_SITE",
+      "valueShape": "GLOBAL|CN",
+      "inHookEnv": true,
+      "leaksToShellTool": false,
+      "evidence": "real hook env; hook runner and plugin hooks (source)"
+    },
+    {
+      "name": "QODER_SECURITY_SCAN_SETTINGS_JSON",
+      "valueShape": "JSON object",
+      "inHookEnv": true,
+      "leaksToShellTool": true,
+      "evidence": "real hook env; shell env afterSanitization (source)"
+    },
+    {
+      "name": "QODER_SITES_ROOT",
+      "valueShape": "<path>",
+      "inHookEnv": true,
+      "leaksToShellTool": true,
+      "evidence": "real hook env; assigned to process.env at startup (source)"
+    },
+    {
+      "name": "QODER_CLI",
+      "valueShape": "\"1\" (QODERCN_CLI in the CN build)",
+      "inHookEnv": false,
+      "leaksToShellTool": true,
+      "evidence": "absent from real hook env; set in shell tool and stdio MCP server env (source)"
+    }
+  ],
+  "events": [
+    {
+      "file": "01-session-SessionStart.json",
+      "event": "SessionStart",
+      "scenario": "tui-startup",
+      "sequence": 1,
+      "source": "real-run",
+      "notes": "Fired when the TUI created its session (lazily, not at process start). model is the display name of the selected model (\"auto\")."
+    },
+    {
+      "file": "02-session-SessionEnd.json",
+      "event": "SessionEnd",
+      "scenario": "tui-ctrl-c-exit",
+      "sequence": 2,
+      "source": "real-run",
+      "notes": "Ctrl-C twice in the TUI; reason \"other\". transcript_path here was the realpath (/private/tmp/...) while SessionStart used the HOME spelling: do not compare paths across events."
+    },
+    {
+      "file": "10-permission-PreToolUse.json",
+      "source": "source-extract",
+      "event": "PreToolUse",
+      "scenario": "permission (approved or denied)",
+      "sequence": 10,
+      "notes": "Fires before the permission check for every tool call (auto-allowed ones too). Optional: mcp_context, skill_context, original_request_name."
+    },
+    {
+      "file": "11-permission-Notification.json",
+      "source": "source-extract",
+      "event": "Notification",
+      "scenario": "permission prompt shown",
+      "sequence": 11,
+      "notes": "onPromptShown: fired (not awaited) immediately before the dialog is presented, only when the check result is \"ask\". Never for auto-allowed calls. No model field."
+    },
+    {
+      "file": "12-permission-PermissionRequest.json",
+      "source": "source-extract",
+      "event": "PermissionRequest",
+      "scenario": "permission prompt shown",
+      "sequence": 12,
+      "notes": "TUI: raced in parallel with the open dialog; its AbortSignal fires when the user answers first, killing the hook process group. -p: run serially; no verdict = call rejected. No tool_use_id. permission_suggestions optional."
+    },
+    {
+      "file": "13-permission-approved-PostToolUse.json",
+      "source": "source-extract",
+      "event": "PostToolUse",
+      "scenario": "permission approved: tool finished",
+      "sequence": 13,
+      "notes": "First event after an approval; nothing fires at the moment of approval. A long-running approved command closes only when it finishes."
+    },
+    {
+      "file": "14-permission-failed-PostToolUseFailure.json",
+      "source": "source-extract",
+      "event": "PostToolUseFailure",
+      "scenario": "approved tool failed or was interrupted",
+      "sequence": 14,
+      "notes": "is_interrupt present only for forked skills/abort paths; error_type optional."
+    },
+    {
+      "file": "15-auto-mode-denied-PermissionDenied.json",
+      "source": "source-extract",
+      "event": "PermissionDenied",
+      "scenario": "auto-mode classifier denial",
+      "sequence": 15,
+      "notes": "Only for denials by the auto-mode classifier; never for a user rejecting the dialog (winnerParty prompt) or a hook."
+    },
+    {
+      "file": "20-question-Notification.json",
+      "source": "source-extract",
+      "event": "Notification",
+      "scenario": "question shown (AskUserQuestion)",
+      "sequence": 20,
+      "notes": "AskUserQuestion always returns an \"ask\" check (attribution interaction), so its dialog goes through the same permission path."
+    },
+    {
+      "file": "21-question-PermissionRequest.json",
+      "source": "source-extract",
+      "event": "PermissionRequest",
+      "scenario": "question shown (AskUserQuestion)",
+      "sequence": 21,
+      "notes": "Expected in the TUI via the hook bridge (only managedRule asks bypass it); not confirmed by a run."
+    },
+    {
+      "file": "22-question-answered-PostToolUse.json",
+      "source": "source-extract",
+      "event": "PostToolUse",
+      "scenario": "question answered",
+      "sequence": 22
+    },
+    {
+      "file": "30-elicitation-Notification.json",
+      "source": "source-extract",
+      "event": "Notification",
+      "scenario": "MCP elicitation shown",
+      "sequence": 30,
+      "notes": "Fired (not awaited) right before the Elicitation event."
+    },
+    {
+      "file": "31-elicitation-Elicitation.json",
+      "source": "source-extract",
+      "event": "Elicitation",
+      "scenario": "MCP elicitation shown",
+      "sequence": 31,
+      "notes": "mode form|url; url and elicitation_id optional. A hook may answer (accept/decline)."
+    },
+    {
+      "file": "32-elicitation-ElicitationResult.json",
+      "source": "source-extract",
+      "event": "ElicitationResult",
+      "scenario": "MCP elicitation answered/declined/cancelled",
+      "sequence": 32,
+      "notes": "action accept|decline|cancel; plus Notification elicitation_response, and elicitation_complete for URL mode."
+    },
+    {
+      "file": "33-elicitation-result-Notification.json",
+      "source": "source-extract",
+      "event": "Notification",
+      "scenario": "MCP elicitation answered",
+      "sequence": 33
+    },
+    {
+      "file": "40-finished-UserPromptSubmit.json",
+      "source": "source-extract",
+      "event": "UserPromptSubmit",
+      "scenario": "turn start",
+      "sequence": 40,
+      "notes": "request_set_id ties UserPromptSubmit to QueryEnd; image_urls optional."
+    },
+    {
+      "file": "41-finished-Stop.json",
+      "source": "source-extract",
+      "event": "Stop",
+      "scenario": "finished turn",
+      "sequence": 41,
+      "notes": "Only on a normal end; not on API error or abort. Optional parent_request_set_id, parent_business_info."
+    },
+    {
+      "file": "42-finished-QueryEnd.json",
+      "source": "source-extract",
+      "event": "QueryEnd",
+      "scenario": "finished turn",
+      "sequence": 42,
+      "notes": "Fires once at the end of every top-level query whatever the outcome (reason = terminal reason: end_turn, error, abort, ...). Not for subagents/side questions. All QueryEnd hooks run inline, timeout clamped to 5-15 s."
+    },
+    {
+      "file": "43-finished-Notification-idle.json",
+      "source": "source-extract",
+      "event": "Notification",
+      "scenario": "finished turn (TUI, terminal not focused)",
+      "sequence": 43,
+      "notes": "TUI only, on responding->idle, immediately; suppressed while the terminal reports focus (focus events received and focused) or an action is pending."
+    },
+    {
+      "file": "50-api-error-StopFailure.json",
+      "source": "source-extract",
+      "event": "StopFailure",
+      "scenario": "turn ends on model/API error",
+      "sequence": 50,
+      "notes": "error is a category: invalid_request, empty_response, oauth_org_not_allowed, overloaded, model_not_found, rate_limit, authentication_failed..., unknown."
+    },
+    {
+      "file": "51-api-error-QueryEnd.json",
+      "source": "source-extract",
+      "event": "QueryEnd",
+      "scenario": "turn ends on model/API error",
+      "sequence": 51
+    },
+    {
+      "file": "60-interrupt-QueryEnd.json",
+      "source": "source-extract",
+      "event": "QueryEnd",
+      "scenario": "user interrupt (Esc)",
+      "sequence": 60,
+      "notes": "Abort ends the query with neither Stop nor StopFailure; QueryEnd(reason abort) is the closing signal."
+    }
+  ],
+  "closings": {
+    "permission": "approved: PostToolUse or PostToolUseFailure of the same tool_use_id when the tool finishes (nothing at approval time). denied by the user: no dedicated event (PermissionDenied is auto-mode only); the model receives 'User rejected tool use.' and the next signal is the next PreToolUse, Stop/QueryEnd of the turn, or UserPromptSubmit. Esc: QueryEnd reason abort. PermissionRequest itself carries no tool_use_id; Notification(permission_prompt).details.toolUseId does.",
+    "question": "AskUserQuestion: PostToolUse(AskUserQuestion) when answered; cancel/Esc: QueryEnd(abort) or the turn's next event",
+    "elicitation": "ElicitationResult (+ Notification elicitation_response; elicitation_complete for URL mode)",
+    "finished": "Stop + QueryEnd(reason end_turn), Notification idle_prompt in the TUI when not focused; closed by the next UserPromptSubmit",
+    "error": "StopFailure(error category) + QueryEnd(reason error)",
+    "interrupt": "QueryEnd(reason abort); running tools may report PostToolUseFailure",
+    "sessionEnd": "SessionEnd reason clear|resume|logout|prompt_input_exit|bypass_permissions_disabled|other"
+  },
+  "gaps": [
+    "No real tool, permission, question, elicitation, Stop, StopFailure or QueryEnd payload: blocked by the account requirement; those fixtures are built from the payload builders in the bundle (field names exact, values placeholders, tool_response shape unknown).",
+    "Shell-tool env leak not measured by a run (no model): derived from source (S9t/afterSanitization).",
+    "Whether a user rejection ends the TUI turn (Claude-style) or lets the model continue was not determined.",
+    "The PermissionRequest for AskUserQuestion in the TUI is inferred from the hook-bridge wiring, not observed.",
+    "Qoder IDE/desktop hooks (QODER_HOOK_SOURCE other than cli) not examined."
+  ],
+  "notes": [
+    "-p without an account fired SessionEnd twice with two different session ids and no SessionStart: an artifact of the auth failure.",
+    "SessionStart fires lazily when the TUI session is created, not at process start.",
+    "transcript_path spelling differs between events (HOME as given vs realpath).",
+    "Bundle strings are XOR-obfuscated (key in the bundle's first line); decoded copy used only for reading."
+  ]
+}

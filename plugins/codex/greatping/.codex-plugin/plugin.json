@@ -1,7 +1,7 @@
 {
   "name": "greatping",
-  "version": "0.2.1",
-  "description": "Phone alerts when Codex finishes a turn, with explicit GreatPing MCP tools.",
+  "version": "0.3.1",
+  "description": "Phone alerts when Codex finishes a turn or asks a question, with explicit GreatPing MCP tools.",
   "author": {
     "name": "Great Love",
     "url": "https://greatping.com"

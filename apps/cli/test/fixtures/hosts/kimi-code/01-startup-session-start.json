@@ -1,0 +1,9 @@
+{
+  "hook_event_name": "SessionStart",
+  "session_id": "session_fixture1",
+  "cwd": "<path>",
+  "client_type": "kimi_code_cli",
+  "source": "startup",
+  "model": "<model>",
+  "profile": "agent"
+}

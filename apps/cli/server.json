@@ -1,0 +1,24 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.nobottomline/greatping",
+  "title": "GreatPing",
+  "description": "Phone alerts and questions for coding agents. Pair with the GreatPing app via greatping login.",
+  "websiteUrl": "https://greatping.com/",
+  "repository": {
+    "url": "https://github.com/nobottomline/greatping",
+    "source": "github",
+    "subfolder": "apps/cli"
+  },
+  "version": "0.6.0",
+  "packages": [
+    {
+      "registryType": "npm",
+      "registryBaseUrl": "https://registry.npmjs.org",
+      "identifier": "greatping",
+      "version": "0.6.0",
+      "runtimeHint": "npx",
+      "transport": { "type": "stdio" },
+      "packageArguments": [{ "type": "positional", "value": "mcp" }]
+    }
+  ]
+}

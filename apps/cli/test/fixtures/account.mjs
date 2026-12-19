@@ -42,6 +42,15 @@ export const manifest = addMember(
   T0 + 1,
 );
 
+/** A second device of the account, added by the phone after the computer. */
+export const tablet = { id: 'dev_tablet', ...generateKeys(stream(3)) };
+export const manifestWithTablet = addMember(
+  manifest,
+  { id: phone.id, secret: phone.secret },
+  { kind: 'device', id: tablet.id, ...tablet.public },
+  T0 + 2,
+);
+
 /** A paired config with keys and the verified manifest, as `greatping login` saves it. */
 export function pairedConfig(apiUrl, extra = {}) {
   return {
@@ -83,16 +92,22 @@ export function answerFor(question, payload, signer = phone) {
 }
 
 /** A project command from the phone (or a forger) for one of this computer's projects. */
-export function projectCommand(projectKey, payload, signer = phone) {
+export function projectCommand(
+  projectKey,
+  payload,
+  signer = phone,
+  now = Date.now(),
+  using = manifest,
+) {
   return sealEnvelope({
     purpose: 'project',
     accountId: ACCOUNT_ID,
     sender: { id: signer.id, secret: signer.secret },
-    manifest,
-    recipients: recipientsFor('project', manifest, MACHINE_ID),
+    manifest: using,
+    recipients: recipientsFor('project', using, MACHINE_ID),
     meta: { projectKey },
     payload,
-    now: Date.now(),
+    now,
     random,
   });
 }

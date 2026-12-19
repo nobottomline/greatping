@@ -1,0 +1,58 @@
+{
+  "session_id": "00000000-0000-4000-8000-000000000005",
+  "thread_name": "<text>",
+  "session_name": "<text>",
+  "transcript_path": "<path>",
+  "cwd": "<path>",
+  "turn_id": "00000000-0000-4000-8000-000000000011",
+  "hook_event_name": "PreToolUse",
+  "model": "model-id",
+  "permission_mode": "default",
+  "tool_name": "AskUserQuestion",
+  "tool_input": {
+    "isBlocking": true,
+    "questions": [
+      {
+        "question": "<value>",
+        "header": "<value>",
+        "options": [
+          {
+            "label": "<value>",
+            "description": "<value>"
+          },
+          {
+            "label": "<value>",
+            "description": "<value>"
+          }
+        ],
+        "multiSelect": false
+      }
+    ]
+  },
+  "tool_use_id": "call_fixture12",
+  "event_type": "pre_tool_use",
+  "pre_tool_use": {
+    "tool_name": "AskUserQuestion",
+    "tool_input": {
+      "isBlocking": true,
+      "questions": [
+        {
+          "question": "<value>",
+          "header": "<value>",
+          "options": [
+            {
+              "label": "<value>",
+              "description": "<value>"
+            },
+            {
+              "label": "<value>",
+              "description": "<value>"
+            }
+          ],
+          "multiSelect": false
+        }
+      ]
+    },
+    "cwd": "<path>"
+  }
+}

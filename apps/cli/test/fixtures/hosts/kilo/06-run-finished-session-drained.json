@@ -1,0 +1,8 @@
+{
+  "id": "evt_fixture11",
+  "type": "session.drained",
+  "properties": {
+    "sessionID": "ses_fixture2",
+    "token": "00000000-0000-4000-8000-000000000012"
+  }
+}

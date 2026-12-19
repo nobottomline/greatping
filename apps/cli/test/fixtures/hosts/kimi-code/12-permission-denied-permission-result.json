@@ -1,0 +1,23 @@
+{
+  "hook_event_name": "PermissionResult",
+  "session_id": "session_fixture11",
+  "cwd": "<path>",
+  "client_type": "kimi_code_cli",
+  "session_title": "<text>",
+  "id": "approval_fixture13",
+  "agent_id": "main",
+  "turn_id": 0,
+  "tool_call_id": "call_fixture14",
+  "tool_name": "Bash",
+  "action": "<text>",
+  "display": {
+    "kind": "command",
+    "command": "<command>",
+    "cwd": "<path>",
+    "language": "bash"
+  },
+  "tool_input": {
+    "command": "<value>"
+  },
+  "decision": "rejected"
+}

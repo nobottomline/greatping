@@ -1,3 +1,4 @@
+import { once } from 'node:events';
 import fs, { appendFileSync } from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
 
@@ -31,7 +32,12 @@ globalThis.fetch = async (url, init) => {
   const path = new URL(url).pathname;
   const body = init.body ? JSON.parse(init.body) : null;
   if (log) appendFileSync(log, `${JSON.stringify({ path, method: init.method, body })}\n`);
-  const json = (value, status = 200) => new Response(JSON.stringify(value), { status });
+  const ready = process.env.GREATPING_TEST_HOSTS_READY;
+  const json = (value, status = 200) =>
+    new Response(JSON.stringify(value), {
+      status,
+      ...(ready ? { headers: { 'x-greatping-hosts-ready': ready } } : {}),
+    });
   if (mode === 'network') throw new Error('offline');
   if (mode === 'revoked') return json({ error: { code: 'unauthorized' } }, 401);
   if (path === '/v1/machine/me' && init.method === 'DELETE')
@@ -49,7 +55,11 @@ globalThis.fetch = async (url, init) => {
   if (path === '/v1/manifests' && init.method === 'GET') return json({ manifests: [] });
   if (path === '/v1/requests' && init.method === 'POST') {
     question = body.envelope ?? null;
-    if (mode === 'cancel') await new Promise((resolve) => setTimeout(resolve, 250));
+    if (mode === 'cancel') {
+      const release = once(process, 'message');
+      process.send('creating');
+      await release;
+    }
     return json({ id: 'test-request', status: 'pending', expiresAt: Date.now() + 60000, paused });
   }
   if (path === '/v1/requests/test-request' && init.method === 'GET')

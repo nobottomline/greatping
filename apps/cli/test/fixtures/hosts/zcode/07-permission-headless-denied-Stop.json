@@ -1,0 +1,20 @@
+{
+  "cwd": "<path>",
+  "hookEventName": "Stop",
+  "mode": "build",
+  "responsePreview": "<text>",
+  "responseText": "<text>",
+  "sessionId": "sess_00000000-0000-4000-8000-000000000007",
+  "stopHookActive": false,
+  "timestamp": "2026-01-01T00:00:00.000Z",
+  "toolCallCount": 1,
+  "traceId": "00000000-0000-4000-8000-000000000009",
+  "turnId": "turn_00000000-0000-4000-8000-000000000008",
+  "hook_event_name": "Stop",
+  "permission_mode": "build",
+  "session_id": "sess_00000000-0000-4000-8000-000000000007",
+  "transcript_path": "<path>",
+  "transcriptPath": "<path>",
+  "last_assistant_message": "<text>",
+  "stop_hook_active": false
+}

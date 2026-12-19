@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { LIMITS } from '../src/constants';
 import {
   addMember,
   canonicalManifest,
@@ -180,6 +181,31 @@ describe('transitions', () => {
     expect(failure(() => verifyNext(withMac, alone, NOW))).toBe('malformed');
   });
 
+  it('date a new member after every earlier one, so a slow clock cannot tie them', () => {
+    const mini = { id: 'mc_mini', ...keys(8) };
+    const tabletAt = T0 + 2 * HOUR;
+    // The tablet's clock is an hour behind the version that added it.
+    const withMini = addMember(withTablet, as(tablet), computer(mini), T0 + HOUR);
+    expect(failure(() => verifyNext(withTablet, withMini, NOW))).toBeUndefined();
+    expect(withMini.members.find((m) => m.id === mini.id)?.addedAt).toBe(tabletAt + 1);
+    // The computer joined after the tablet, which may remove it at once.
+    const kick = removeMember(withMini, as(tablet), mini.id, T0 + HOUR);
+    expect(failure(() => verifyNext(withMini, kick, NOW))).toBeUndefined();
+    // A version from the earlier builder, dated with the tie, still verifies;
+    // only its removal waits for the cooling-off, as it always did.
+    const tied = signManifest(
+      {
+        ...withMini,
+        createdAt: tabletAt,
+        members: withMini.members.map((m) => (m.id === mini.id ? { ...m, addedAt: tabletAt } : m)),
+      },
+      tablet.secret,
+    );
+    expect(failure(() => verifyNext(withTablet, tied, NOW))).toBeUndefined();
+    const kickTied = removeMember(tied, as(tablet), mini.id, T0 + HOUR);
+    expect(failure(() => verifyNext(tied, kickTied, NOW))).toBe('cooling_off');
+  });
+
   it('let a member rotate only its own keys, signed with the old key', () => {
     const fresh = keys(7);
     const rotated = rotateKeys(withTablet, as(tablet), fresh.public, T0 + 4 * HOUR);
@@ -216,5 +242,40 @@ describe('transitions', () => {
     expect(failure(() => verifyNext(g, odd, NOW))).toBe('malformed');
     const unsorted = { ...withMac, members: [...withMac.members].reverse() };
     expect(failure(() => verifyNext(g, unsorted, NOW))).toBe('malformed');
+  });
+});
+
+describe('manifest key validation bounds', () => {
+  it('accepts the last member at the limit and rejects the next signed addition', () => {
+    const start = genesis();
+    const existing = start.members[0] as Manifest['members'][number];
+    const full = signManifest(
+      {
+        ...start,
+        members: [
+          existing,
+          ...Array.from({ length: LIMITS.manifestMembersMax - 2 }, (_, i) => ({
+            ...existing,
+            kind: 'computer' as const,
+            id: `mch_${i}`,
+          })),
+        ],
+      },
+      phone.secret,
+    );
+    const atLimit = addMember(full, as(phone), computer(mac), T0 + HOUR);
+    expect(atLimit.members.length).toBe(LIMITS.manifestMembersMax);
+    expect(failure(() => verifyNext(full, atLimit, NOW))).toBeUndefined();
+    const overLimit = addMember(atLimit, as(phone), device(tablet), T0 + 2 * HOUR);
+    expect(failure(() => verifyNext(atLimit, overLimit, NOW))).toBe('malformed');
+  });
+
+  it('still validates new and rotated keys while verifying a chain', () => {
+    const start = genesis();
+    const invalid = { ...mac.public, enc: { ...mac.public.enc, key: 'A'.repeat(43) } };
+    const added = addMember(start, as(phone), { ...computer(mac), ...invalid }, T0 + HOUR);
+    expect(failure(() => verifyChain([start, added], start.account, NOW))).toBe('malformed');
+    const rotated = rotateKeys(start, as(phone), invalid, T0 + HOUR);
+    expect(failure(() => verifyChain([start, rotated], start.account, NOW))).toBe('malformed');
   });
 });

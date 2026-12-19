@@ -1,0 +1,13 @@
+{
+  "event": "PostToolUseFailure",
+  "hook_event_name": "PostToolUseFailure",
+  "session_id": "00000000-0000-4000-8000-000000000003",
+  "cwd": "<path>",
+  "tool_name": "bash",
+  "tool_input": {
+    "command": "<value>",
+    "description": "<value>"
+  },
+  "tool_use_id": "call_fixture4",
+  "error": "User denied permission"
+}

@@ -31,6 +31,9 @@ async function run({
   pollIntervalSec = 0,
   pendingPolls = 0,
   lookup = 'K7QM',
+  pollFailures = [],
+  concurrentLogin = false,
+  deleteStatus = 204,
 } = {}) {
   const root = mkdtempSync(join(tmpdir(), 'greatping-login-'));
   const saved = { HOME: process.env.HOME, XDG: process.env.XDG_CONFIG_HOME };
@@ -81,6 +84,9 @@ async function run({
         201,
       );
     }
+    // Answers the service gives a poll before the phone's: errors by status.
+    if (path === '/pair/pr_1' && pollFailures.length > 0)
+      return json({ error: { code: 'fixture_error' } }, pollFailures.shift());
     // A server without long polls: nobody answered yet, said at once.
     if (path === '/pair/pr_1' && state === 'pending' && pending > 0) {
       pending--;
@@ -144,6 +150,9 @@ async function run({
       return json({ status: 'aborted', reason: 'mismatch' });
     if (path === '/pair/pr_1' && state === 'approved') {
       state = 'claimed';
+      // A second `greatping login` on this computer finished first.
+      if (concurrentLogin)
+        saveConfig({ apiUrl: DEFAULT_API_URL, machineId: 'mch_other', machineToken: 'mc_other' });
       return json({
         status: 'approved',
         machineId: 'mch_1',
@@ -157,7 +166,9 @@ async function run({
       });
     }
     if (path === '/machine/me' && init.method === 'DELETE')
-      return new Response(null, { status: 204 });
+      return deleteStatus === 204
+        ? new Response(null, { status: 204 })
+        : json({ error: { code: 'unavailable' } }, deleteStatus);
     if (path === '/machine/me/ceremony') {
       doneAttempts++;
       if (tamper.revokedDone)
@@ -236,6 +247,31 @@ test('login proves the code first, then accepts only a verified approval and con
   }
 });
 
+test('a poll that fails for a while keeps waiting; a session the service no longer knows ends it', async () => {
+  const passing = await run({ pollFailures: [503, 429] });
+  assert.equal(passing.code, 0);
+  assert.equal(passing.config.machineToken, 'mc_token');
+  const started = Date.now();
+  const gone = await run({ pollFailures: [404] });
+  assert.equal(gone.code, 2);
+  assert.match(gone.printed, /pairing code expired/);
+  assert.ok(Date.now() - started < 5000, 'it does not wait for the code to expire');
+  assert.equal(gone.calls.filter((c) => c.path === '/pair/pr_1').length, 1);
+});
+
+test('two logins at once never leave a pairing without its keys', async () => {
+  const { code, config, calls, printed } = await run({ concurrentLogin: true });
+  assert.equal(code, 1);
+  assert.equal(config.machineToken, 'mc_other', 'the pairing saved first stays');
+  assert.match(printed, /so this pairing was withdrawn/);
+  assert.ok(calls.some((c) => c.path === '/machine/me' && c.method === 'DELETE'));
+  // The withdrawal fails: the user is told to remove the second computer.
+  const stuck = await run({ concurrentLogin: true, deleteStatus: 503 });
+  assert.equal(stuck.code, 1);
+  assert.match(stuck.printed, /could not be withdrawn/);
+  assert.match(stuck.printed, /Remove that computer in the GreatPing app/);
+});
+
 test('an older server that answers at once is polled at its interval, not in a loop', async () => {
   const { code, calls } = await run({ pollIntervalSec: 0.2, pendingPolls: 3 });
   assert.equal(code, 0);
@@ -301,7 +337,7 @@ test('a manifest pinned by CLI 0.4 or earlier is not trusted, so the computer pa
       machineId: 'mch_1',
       machineToken: 'mc_token',
       keys: { sign: 'a', enc: 'b' },
-      manifest: { account: 'acc_1', version: 2 },
+      manifest: { account: 'acc_1', version: 2, members: [] },
     };
     writeFileSync(join(root, '.config/greatping/config.json'), JSON.stringify(legacy));
     assert.equal(loadConfig().manifest, undefined);

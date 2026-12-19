@@ -1,0 +1,11 @@
+{
+  "hook_event_name": "PostToolUse",
+  "session_id": "session_fixture31",
+  "cwd": "<path>",
+  "client_type": "kimi_code_cli",
+  "session_title": "<text>",
+  "tool_name": "mcp__hlelicit__elicit_me",
+  "tool_input": {},
+  "tool_call_id": "call_fixture34",
+  "tool_output": "<value>"
+}

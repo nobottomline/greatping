@@ -1,0 +1,35 @@
+{
+  "session_id": "00000000-0000-4000-8000-000000000018",
+  "transcript_path": "<path>",
+  "cwd": "<path>",
+  "hook_event_name": "PostToolUse",
+  "tool_name": "AskUserQuestion",
+  "tool_input": {
+    "questions": [
+      {
+        "question": "<value>",
+        "header": "<value>",
+        "options": [
+          {
+            "label": "<value>",
+            "description": "<value>"
+          },
+          {
+            "label": "<value>",
+            "description": "<value>"
+          }
+        ],
+        "multiSelect": false
+      }
+    ]
+  },
+  "tool_response": "<value>",
+  "call_id": "call_fixture20",
+  "tool_use_id": "call_fixture20",
+  "agent_type": "cli",
+  "permission_mode": "default",
+  "client": "CLI",
+  "version": "2.188.1",
+  "generation_id": "fixture19",
+  "model": "custom-local:fixture-model"
+}

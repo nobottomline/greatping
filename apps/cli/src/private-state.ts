@@ -58,7 +58,7 @@ export function ensurePrivateStateDirectory(directory: string): void {
       Buffer.from(protect, 'utf16le').toString('base64'),
     ],
     {
-      env: { ...process.env, GREATPING_PRIVATE_DIRECTORY: directory },
+      env: { ...windowsPowerShellEnvironment(), GREATPING_PRIVATE_DIRECTORY: directory },
       stdio: 'ignore',
       windowsHide: true,
       timeout: 10000,
@@ -69,4 +69,16 @@ export function ensurePrivateStateDirectory(directory: string): void {
       'Could not secure the private GreatPing directory. Check Windows permissions and PowerShell availability.',
     );
   protectedDirectories.set(directory, identity);
+}
+
+/**
+ * PowerShell 7 prepends its own module folders to PSModulePath. Windows
+ * PowerShell 5.1 inherits that value when started from a pwsh session (directly
+ * or through a host and Node), autoloads the Core security module, fails to load
+ * it and loses Set-Acl. Without the variable, 5.1 rebuilds its default path.
+ */
+function windowsPowerShellEnvironment(): NodeJS.ProcessEnv {
+  return Object.fromEntries(
+    Object.entries(process.env).filter(([key]) => key.toUpperCase() !== 'PSMODULEPATH'),
+  );
 }

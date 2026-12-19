@@ -1,0 +1,38 @@
+{
+  "listener": "session/event",
+  "session": {
+    "$live": "Session",
+    "id": "sdk-session-3"
+  },
+  "event": {
+    "type": "tool/result",
+    "seq": 19,
+    "time": 1767225606232,
+    "data": {
+      "turn": 1,
+      "step": 1,
+      "message": {
+        "role": "tool",
+        "source": {
+          "kind": "tool",
+          "callId": "call_fixture5"
+        },
+        "toolCallId": "call_fixture5",
+        "content": [
+          {
+            "type": "text",
+            "text": "<text>"
+          }
+        ],
+        "isError": true,
+        "id": "00000000-0000-4000-8000-000000000006"
+      },
+      "error": {
+        "name": "SandboxEscalationError",
+        "code": "SANDBOX_ESCALATION_REJECTED"
+      }
+    },
+    "sourceEventSeqs": [16],
+    "surfaceOp": "append"
+  }
+}

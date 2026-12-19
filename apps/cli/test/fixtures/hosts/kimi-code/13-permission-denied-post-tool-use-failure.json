@@ -1,0 +1,17 @@
+{
+  "hook_event_name": "PostToolUseFailure",
+  "session_id": "session_fixture11",
+  "cwd": "<path>",
+  "client_type": "kimi_code_cli",
+  "session_title": "<text>",
+  "tool_name": "Bash",
+  "tool_input": {
+    "command": "<value>"
+  },
+  "tool_call_id": "call_fixture14",
+  "error": {
+    "code": "internal",
+    "message": "<text>",
+    "retryable": false
+  }
+}

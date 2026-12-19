@@ -46,6 +46,71 @@ export const command = (text: string) => color.cyan(text);
 export const muted = (text: string) => color.dim(text);
 export const strong = (text: string) => color.bold(text);
 
+/**
+ * Text that came from the service or another member of the account (a device
+ * or computer name, a provider's detail), made safe to print: names are not
+ * end-to-end protected, and escape sequences could rewrite the clipboard,
+ * insert links or redraw what the user reads. Removes terminal escape
+ * sequences, control characters and bidirectional overrides.
+ */
+export function plain(text: string): string {
+  return stripVTControlCharacters(text).replace(
+    /[\p{Cc}\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/gu,
+    '',
+  );
+}
+
+/** The text with its first letter in upper case. */
+export const capitalized = (text: string) => (text[0]?.toUpperCase() ?? '') + text.slice(1);
+
+/** "Claude Code", "Claude Code and Codex", "Claude Code, Codex and Pi". */
+export function listOf(items: string[]): string {
+  if (items.length < 2) return items.join('');
+  return `${items.slice(0, -1).join(', ')} and ${items.at(-1)}`;
+}
+
+/**
+ * Word-wraps `text` for the terminal; continuation lines start `indent`
+ * columns in, under the text rather than at column 0. The first line already
+ * has `offset` columns of prefix. The last column stays free so the terminal
+ * never wraps on its own. Without a known width (a pipe, a log, a test) or
+ * below 40 columns, lines stay whole, so they remain easy to search.
+ */
+export function wrap(text: string, offset: number, indent = offset): string[] {
+  const columns = out.isTTY ? (out.columns ?? 0) : 0;
+  // In a very narrow window an indent costs more than it helps; the terminal wraps.
+  if (columns < 40 || text.includes('\n')) return [text];
+  const limit = columns - 1;
+  const visible = (value: string) => stripVTControlCharacters(value).length;
+  if (offset + visible(text) <= limit) return [text];
+  const lines: string[] = [];
+  let line = '';
+  let used = offset;
+  for (const word of text.split(' ')) {
+    const size = visible(word);
+    if (line && used + 1 + size > limit) {
+      lines.push(line);
+      line = word;
+      used = indent + size;
+    } else {
+      line = line ? `${line} ${word}` : word;
+      used += (line === word ? 0 : 1) + size;
+    }
+  }
+  lines.push(line);
+  return lines;
+}
+
+/** Prints `prefix` and `text`, wrapping under the text. */
+function block(prefix: string, text: string): void {
+  const offset = visibleLength(prefix);
+  const [first, ...rest] = wrap(text, offset);
+  print(`${prefix}${first ?? ''}`);
+  for (const line of rest) print(`${' '.repeat(offset)}${line}`);
+}
+
+const visibleLength = (value: string) => stripVTControlCharacters(value).length;
+
 export const ui = {
   /** Screen title for interactive flows: "GreatPing · Pair this computer". */
   heading(title: string) {
@@ -54,26 +119,31 @@ export const ui = {
     print();
   },
   success(message: string) {
-    print(`  ${color.green(glyph.ok)} ${message}`);
+    block(`  ${color.green(glyph.ok)} `, message);
   },
   info(message: string) {
-    print(`  ${color.blue(glyph.info)} ${message}`);
+    block(`  ${color.blue(glyph.info)} `, message);
   },
   warn(message: string) {
-    print(`  ${color.yellow(glyph.warn)} ${message}`);
+    block(`  ${color.yellow(glyph.warn)} `, message);
   },
   error(message: string, hint?: string) {
-    print(`  ${color.red(glyph.fail)} ${message}`);
-    if (hint) print(`    ${muted(hint)}`);
+    block(`  ${color.red(glyph.fail)} `, message);
+    // Hints may carry several lines, e.g. a host's own explanation.
+    if (hint) for (const line of hint.split('\n')) block('    ', muted(line));
   },
   /** Follow-up suggestion: "→ Run greatping login". */
   next(message: string) {
-    print(`  ${muted(glyph.arrow)} ${message}`);
+    block(`  ${muted(glyph.arrow)} `, message);
   },
-  /** Aligned label/value rows. */
+  /** A plain indented paragraph, wrapped to the terminal. */
+  text(message: string) {
+    block('  ', message);
+  },
+  /** Aligned label/value rows; a row with an empty label continues the one above. */
   rows(rows: Array<[label: string, value: string]>) {
     const width = Math.max(...rows.map(([label]) => label.length));
-    for (const [label, value] of rows) print(`  ${muted(label.padEnd(width))}  ${value}`);
+    for (const [label, value] of rows) block(`  ${muted(label.padEnd(width))}  `, value);
   },
   blank() {
     print();
@@ -145,19 +215,28 @@ export async function confirm(question: string, fallback: boolean): Promise<bool
   if (!interactive) return fallback;
   const rl = createInterface({ input: process.stdin, output: out });
   const suffix = muted(fallback ? '(Y/n)' : '(y/N)');
+  let ended = () => {};
   try {
-    const answer = await new Promise<string>((resolve) => {
+    // null: input ended (Ctrl+D) without an answer, which is never a yes.
+    const answer = await new Promise<string | null>((resolve) => {
+      ended = () => {
+        print();
+        resolve(null);
+      };
       rl.question(`  ${color.cyan('?')} ${question} ${suffix} `, resolve);
       rl.once('SIGINT', () => {
         print();
         resolve('');
         process.exitCode = 130;
       });
+      rl.once('close', ended);
     });
+    if (answer === null) return false;
     const normalized = answer.trim().toLowerCase();
     if (!normalized) return process.exitCode === 130 ? false : fallback;
     return normalized === 'y' || normalized === 'yes';
   } finally {
+    rl.off('close', ended);
     rl.close();
   }
 }
